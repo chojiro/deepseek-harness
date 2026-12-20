@@ -4,10 +4,11 @@
  * @see [Hover cards](../../../README.md#hover-cards)
  */
 import { useCallback, useEffect, useId, useRef, type MouseEvent } from 'react'
+import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
-  HoverCard, IconArchiveOutlineRegular, MarqueeText,
+  HoverCard, IconArchiveOutlineRegular, MarqueeText, TreeItem,
   IconFolderCloseRegular, IconFolderOpenRegular,
   IconNewChatOutlineRegular, IconPinFillRegular,
   IconTriangleRightFillRegular, IconUnarchiveOutlineRegular, relativeTime, StateDot, Tooltip, useHoverMarquee, useRowDragPreview,
@@ -18,7 +19,6 @@ import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionDragType, WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
-import type { TreeItemProps } from './tree-navigation.ts'
 import css from './Rows.module.css'
 
 /** Sidebar-owned layout values needed by row copies mounted outside the sidebar. */
@@ -129,10 +129,8 @@ function rowHalf(e: { clientY: number; currentTarget: HTMLElement }): 'before' |
 /** Owner props of one Workspace header row; the access Hooks are the browser root's own standard seats. */
 type ProjectRowItemProps = {
   group: GroupNode
-  /** Roving tree-item props supplied by the containing tree. */
-  treeItem?: TreeItemProps | undefined
-  /** One-based tree depth. */
-  level?: number | undefined
+  /** Visible child Workspaces and Sessions, rendered inside the Workspace item's group. */
+  children?: ReactNode
   newShortcut?: ShortcutCatalogEntry | undefined
   containsCurrentDescendant?: boolean
   onToggle: () => void
@@ -191,7 +189,7 @@ function WorkspaceProjectRow({ workspaceId, ...props }: ProjectRowItemProps & { 
 }
 
 function ProjectRow({
-  group, treeItem, level, containsCurrentDescendant = false, onToggle, drag: offeredDrag, home, newShortcut, t, actions,
+  group, children, containsCurrentDescendant = false, onToggle, drag: offeredDrag, home, newShortcut, t, actions,
   renderFactorySlot, useContextMenuOpener, useContextMenu,
 }: Omit<ProjectRowItemProps, 'onCreate'> & { actions: ProjectRowActions }) {
   const { getTriggerProps } = useContextMenu()
@@ -208,83 +206,97 @@ function ProjectRow({
   const dragPreview = useRowDragPreview(css.dragPreview as string, DRAG_PREVIEW_PROPERTIES)
   const workspaceMenuTarget = row.workspaceId !== undefined && row.cwd !== undefined
     ? { workspaceId: row.workspaceId, path: row.cwd } : undefined
-  const ownRow = (
-    <div
-      className={clsx(css.projectRow, menuOpen && css.menuOpen)}
-      data-row-key={`workspace:${group.key}`}
-      role="treeitem"
-      aria-level={level}
-      aria-expanded={row.expanded}
-      onClick={onToggle}
-      onFocus={treeItem?.onFocus}
-      {...getTriggerProps(workspaceMenuTarget === undefined
-        ? undefined
-        : { kind: 'workspace', value: { ...workspaceMenuTarget, displayTitle: label } },
-      treeItem === undefined ? undefined : { tabIndex: treeItem.tabIndex, onKeyDown: treeItem.onKeyDown }, menuOpener)}
-      draggable={drag !== undefined}
-      onDragStart={drag === undefined
-        ? undefined
-        : (e) => {
-          e.dataTransfer.effectAllowed = 'move'
-          e.dataTransfer.setData('text/plain', row.key)
-          drag.start()
-          dragPreview.start(e)
-        }}
-      onDragEnd={() => { if (dragPreview.clear()) drag?.end() }}
-    >
-      <span className={clsx(css.slot, css.folder, active && css.folderActive)}>
+  const header = (
+    <>
+      <span className={clsx(css.slot, css.folder, active && css.folderActive)} aria-hidden="true">
         {row.expanded ? <IconFolderOpenRegular /> : <IconFolderCloseRegular />}
       </span>
-      <span className={clsx(css.slot, css.chevron)}>
+      <span className={clsx(css.slot, css.chevron)} aria-hidden="true">
         <IconTriangleRightFillRegular className={clsx(css.arrow, row.expanded && css.arrowOpen)} />
       </span>
       <span className={css.projectText}>
         <span className={css.title}>{label}</span>
       </span>
-      <span className={css.rowActions}>
-        {workspaceMenuTarget !== undefined && (
-          renderFactorySlot('contextMenu.button', {
-            target: { kind: 'workspace', value: { ...workspaceMenuTarget, displayTitle: label } },
-            label: t('actions.workspace.aria', { name: label }),
-            size: 'row',
-            opener: menuOpener,
-          })
-        )}
-        {create !== undefined && (
-          <Tooltip label={t('actions.newSession')} shortcutKeys={newShortcut?.keys} side="bottom" align="end" delayMs={500} portal>
-            <button
-              type="button"
-              className={css.iconButton}
-              aria-keyshortcuts={newShortcut?.aria}
-              aria-label={t('actions.newSession.aria', { name: label })}
-              onClick={(e) => { e.stopPropagation(); create() }}
-            >
-              <IconNewChatOutlineRegular size={14} />
-            </button>
-          </Tooltip>
-        )}
-      </span>
-    </div>
+    </>
   )
-  // The ungrouped bucket has no backing Workspace: no card to show.
-  if (row.createdAt === undefined) return ownRow
-  return (
-    <HoverCard
-      anchor={ownRow}
-      content={<WorkspaceHoverContent
-        label={row.label}
-        cwd={row.cwd === undefined ? undefined : abbreviateHomePath(row.cwd, home)}
-        createdAt={row.createdAt}
-        t={t}
-      />}
-      openDelayMs={800}
-      grouped
-      disabled={menuOpen}
-      copyText={row.cwd}
-      copyLabel={t('copy')}
-      copiedLabel={t('hover.copied')}
-    />
+  const labelContent = row.createdAt === undefined
+    ? header
+    : (
+      <HoverCard
+        anchor={header}
+        content={<WorkspaceHoverContent
+          label={row.label}
+          cwd={row.cwd === undefined ? undefined : abbreviateHomePath(row.cwd, home)}
+          createdAt={row.createdAt}
+          t={t}
+        />}
+        openDelayMs={800}
+        grouped
+        disabled={menuOpen}
+        copyText={row.cwd}
+        copyLabel={t('copy')}
+        copiedLabel={t('hover.copied')}
+      />
+    )
+  const ownRow = (
+    <TreeItem
+      itemKey={`workspace:${group.key}`}
+      label={labelContent}
+      actions={(
+        <>
+          {workspaceMenuTarget !== undefined && (
+            renderFactorySlot('contextMenu.button', {
+              target: { kind: 'workspace', value: { ...workspaceMenuTarget, displayTitle: label } },
+              label: t('actions.workspace.aria', { name: label }),
+              size: 'row',
+              opener: menuOpener,
+            })
+          )}
+          {create !== undefined && (
+            <Tooltip label={t('actions.newSession')} shortcutKeys={newShortcut?.keys} side="bottom" align="end" delayMs={500} portal>
+              <button
+                type="button"
+                className={css.iconButton}
+                aria-keyshortcuts={newShortcut?.aria}
+                aria-label={t('actions.newSession.aria', { name: label })}
+                onClick={(e) => { e.stopPropagation(); create() }}
+              >
+                <IconNewChatOutlineRegular size={14} />
+              </button>
+            </Tooltip>
+          )}
+        </>
+      )}
+      expanded={row.expanded}
+      onToggle={onToggle}
+      className={clsx(css.treeRow, menuOpen && css.menuOpen)}
+      labelClassName={css.projectRow}
+      labelAttributes={{
+        draggable: drag !== undefined,
+        onDragStart: drag === undefined
+          ? undefined
+          : (e) => {
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('text/plain', row.key)
+            drag.start()
+            dragPreview.start(e)
+          },
+        onDragEnd: () => { if (dragPreview.clear()) drag?.end() },
+      }}
+      actionsClassName={css.rowActions}
+      rowAttributes={{
+        'data-row-key': `workspace:${group.key}`,
+      }}
+      itemAttributes={{
+        ...getTriggerProps(workspaceMenuTarget === undefined
+          ? undefined
+          : { kind: 'workspace', value: { ...workspaceMenuTarget, displayTitle: label } }, undefined, menuOpener),
+      }}
+    >
+      {children}
+    </TreeItem>
   )
+  return ownRow
 }
 
 /* v8 ignore next 3 -- closed-union backstop; only reached if the status is forged */
@@ -436,70 +448,65 @@ function SessionHoverContent({ node, cwd, now, renderSlot, t }: {
  * @returns the result row.
  */
 export function SearchResultItem({
-  result, currentId, onOpen, onUnarchive, useSessionAccess, treeItem, t,
+  result, currentId, onOpen, onUnarchive, useSessionAccess, t,
 }: {
   result: SearchResultNode
   currentId: string | undefined
   onOpen: (id: SearchResultNode['id']) => void
   onUnarchive: (id: SearchResultNode['id']) => void
-  treeItem?: TreeItemProps | undefined
   t: RowTranslate
 } & Pick<WorkspaceBrowserProps, 'useSessionAccess'>) {
   const selected = result.id === currentId
   const canUnarchive = useSessionAccess(result.id, 'workspace/unarchiveSession')
   const statuses = sessionStatuses(result, t)
   const primaryStatus = statuses[0]
+  const activate = useCallback(() => { onOpen(result.id) }, [onOpen, result.id])
   return (
-    <div
-      className={clsx(css.searchResultRow, selected && css.selected, result.archived && css.archived)}
-      data-row-key={`search:${result.id}`}
-      role="treeitem"
-      aria-level={1}
-      aria-selected={selected}
-      aria-description={result.archived ? t('toast.archivedNotOpenable') : undefined}
-      tabIndex={treeItem?.tabIndex ?? 0}
-      onFocus={treeItem?.onFocus}
-      onKeyDown={(event) => {
-        treeItem?.onKeyDown(event)
-        if (event.defaultPrevented || event.target !== event.currentTarget
-          || (event.key !== 'Enter' && event.key !== ' ') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        event.preventDefault()
-        onOpen(result.id)
-      }}
-      onClick={() => { onOpen(result.id) }}
-    >
-      <span className={css.searchResultHeading}>
-        {/* Like session rows, the leading slot owns every row marker; on
-            archived rows it stays blank — the grayed row carries the
-            archived look. */}
-        <span className={css.slot}>
-          {!result.archived && primaryStatus.state !== 'idle' && (
-            <SessionStatusDots statuses={statuses} />
-          )}
-        </span>
-        <span className={css.searchResultTitle}>{result.title || t('session.untitled')}</span>
-        {result.archived && canUnarchive && (
-          <span className={css.rowActions}>
-            <Tooltip label={t('actions.unarchive')} side="bottom" align="end" delayMs={500} portal>
-              <button
-                type="button"
-                className={css.iconButton}
-                aria-label={t('menu.unarchiveSession')}
-                onClick={(e) => { e.stopPropagation(); onUnarchive(result.id) }}
-              >
-                <IconUnarchiveOutlineRegular size={14} />
-              </button>
-            </Tooltip>
+    <TreeItem
+      itemKey={`search:${result.id}`}
+      className={css.treeRow}
+      labelClassName={clsx(css.searchResultRow, selected && css.selected, result.archived && css.archived)}
+      actionsClassName={css.rowActions}
+      label={(
+        <>
+          <span className={css.searchResultHeading}>
+            {/* Like session rows, the leading slot owns every row marker; on
+                archived rows it stays blank — the grayed row carries the
+                archived look. */}
+            <span className={css.slot} aria-hidden="true">
+              {!result.archived && primaryStatus.state !== 'idle' && (
+                <SessionStatusDots statuses={statuses} />
+              )}
+            </span>
+            <span className={css.searchResultTitle}>{result.title || t('session.untitled')}</span>
           </span>
-        )}
-      </span>
-      <span className={css.searchResultMeta}>
-        <span className={css.searchResultWorkspace}>{result.workspace || t('group.ungrouped')}</span>
-        {result.snippet !== undefined && (
-          <span className={css.searchResultSnippet}>{result.snippet}</span>
-        )}
-      </span>
-    </div>
+          <span className={css.searchResultMeta} aria-hidden="true">
+            <span className={css.searchResultWorkspace}>{result.workspace || t('group.ungrouped')}</span>
+            {result.snippet !== undefined && (
+              <span className={css.searchResultSnippet}>{result.snippet}</span>
+            )}
+          </span>
+        </>
+      )}
+      actions={result.archived && canUnarchive
+        ? (
+          <Tooltip label={t('actions.unarchive')} side="bottom" align="end" delayMs={500} portal>
+            <button
+              type="button"
+              className={css.iconButton}
+              aria-label={t('menu.unarchiveSession')}
+              onClick={() => { onUnarchive(result.id) }}
+            >
+              <IconUnarchiveOutlineRegular size={14} />
+            </button>
+          </Tooltip>
+        )
+        : undefined}
+      selected={selected}
+      onActivate={activate}
+      rowAttributes={{ 'data-row-key': `search:${result.id}` }}
+      itemAttributes={{ ...(result.archived ? { 'aria-description': t('toast.archivedNotOpenable') } : {}) }}
+    />
   )
 }
 
@@ -531,16 +538,12 @@ export function SearchResultItem({
  * @returns the session row.
  */
 export function SessionNodeItem({
-  node, currentId, now, onOpen, onRenameRequest, renderSlot, renderFactorySlot, useContextMenuOpener, treeItem, level,
+  node, currentId, now, onOpen, onRenameRequest, renderSlot, renderFactorySlot, useContextMenuOpener,
   useContextMenu, onReveal, drag, home, useSessionAccess, t,
 }: {
   useContextMenu: WorkspaceBrowserProps['useContextMenu']
   renderFactorySlot: WorkspaceBrowserProps['renderFactorySlot']
   useContextMenuOpener: WorkspaceBrowserProps['useContextMenuOpener']
-  /** Roving tree-item props supplied by the containing tree. */
-  treeItem?: TreeItemProps | undefined
-  /** One-based tree depth. */
-  level?: number | undefined
   node: SessionNode
   currentId: string | undefined
   now: number
@@ -604,101 +607,86 @@ export function SessionNodeItem({
     renameArmed.current = false
     onRenameRequest(node.id, row.title)
   }, [node.id, onRenameRequest, row.title])
+  const activate = useCallback((): void => { onOpen(node.id) }, [node.id, onOpen])
   const ownRow = (
-    <div
-      ref={rowRef}
-      data-row-key={`session:${node.id}`}
+    <TreeItem
+      itemKey={`session:${node.id}`}
+      rowRef={rowRef}
       className={clsx(
-        css.sessionRow, selected && css.selected, menuOpen && css.menuOpen,
-        row.archived && css.archived,
+        css.treeRow, menuOpen && css.menuOpen, row.archived && css.archived,
         drag?.marker === 'before' && css.dropBefore, drag?.marker === 'after' && css.dropAfter,
       )}
-      role="treeitem"
-      aria-level={level}
-      aria-selected={selected}
-      aria-description={row.archived ? t('toast.archivedNotOpenable') : undefined}
-      onFocus={treeItem?.onFocus}
-
-      onClick={() => { onOpen(node.id) }}
-      {...getTriggerProps(row.blank ? undefined : { kind: 'session', value: { sessionId: node.id, displayTitle: row.title } }, {
-        tabIndex: treeItem?.tabIndex ?? 0,
-        onKeyDown: (event) => {
-          treeItem?.onKeyDown(event)
-          if (event.defaultPrevented) return
-          if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
-          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-          event.preventDefault()
-          onOpen(node.id)
-        },
-      }, menuOpener)}
-      onPointerEnter={marquee.onPointerEnter}
-      onPointerLeave={marquee.onPointerLeave}
-      draggable={draggable}
-      onDragStart={!draggable
-        ? undefined
-        : (e) => {
-          e.dataTransfer.effectAllowed = reorderDraggable ? 'copyMove' : 'copy'
-          e.dataTransfer.setData(SESSION_DRAG_TYPE, node.id)
-          if (reorderDraggable) {
-            e.dataTransfer.setData('text/plain', node.id)
-            drag.start()
-          }
-          dragPreview.start(e)
-        }}
-      onDragEnd={(e) => { if (dragPreview.clear()) drag?.end(e.dataTransfer.dropEffect === 'copy') }}
-      onDragOver={drag === undefined
-        ? undefined
-        : (e) => {
-          if (!drag.active) return
-          e.preventDefault()
-          e.dataTransfer.dropEffect = 'move'
-          drag.hover(rowHalf(e))
-        }}
-      onDrop={drag === undefined
-        ? undefined
-        : (e) => {
-          if (!drag.active) return
-          e.preventDefault()
-          drag.drop(rowHalf(e))
-        }}
-    >
-      {/* Pending interaction and own or descendant activity outrank the
-          unread reminder, which returns after activity stops
-          and clears after the visible content is acknowledged. Archived rows keep the slot
-          blank — the grayed row carries the archived look — and their live
-          status stays on the hover card only. */}
-      <span className={css.slot}>
-        {!row.archived && !row.blank && (showStatus
-          ? <SessionStatusDots statuses={statuses} />
-          : renderSlot('sidebar.session.row.leading', { sessionId: node.id }))}
-      </span>
-      <MarqueeText
-        ref={titleRef}
-        className={css.title}
-        onMouseDown={armRename}
-        onDoubleClick={row.blank || !renamable ? undefined : requestRename}
-      >
-        {title}
-      </MarqueeText>
-      {/* Blank rows have no first prompt, so neither trailing details nor
-          actions for existing content are available. */}
-      {!row.blank && (
-        <span className={css.rowResting}>
-          <span
-            className={clsx(css.time, primaryStatus.trailingLabel === undefined && css.timestamp)}
-            aria-hidden={primaryStatus.trailingLabel === undefined ? undefined : true}
-          >
-            {primaryStatus.trailingLabel ?? timeLabel(row.updatedAt, now, t)}
+      labelClassName={clsx(css.sessionRow, selected && css.selected, row.archived && css.archived)}
+      labelAttributes={{
+        draggable,
+        onDragOver: drag === undefined
+          ? undefined
+          : (e) => {
+            if (!drag.active) return
+            e.preventDefault()
+            e.dataTransfer.dropEffect = 'move'
+            const item = e.target instanceof Element ? e.target.closest<HTMLElement>('[role="treeitem"]') : null
+            drag.hover(rowHalf({ clientY: e.clientY, currentTarget: item ?? e.currentTarget }))
+          },
+        onDrop: drag === undefined
+          ? undefined
+          : (e) => {
+            if (!drag.active) return
+            e.preventDefault()
+            const item = e.target instanceof Element ? e.target.closest<HTMLElement>('[role="treeitem"]') : null
+            drag.drop(rowHalf({ clientY: e.clientY, currentTarget: item ?? e.currentTarget }))
+          },
+        onDragStart: !draggable
+          ? undefined
+          : (e) => {
+            e.dataTransfer.effectAllowed = reorderDraggable ? 'copyMove' : 'copy'
+            e.dataTransfer.setData(SESSION_DRAG_TYPE, node.id)
+            if (reorderDraggable) {
+              e.dataTransfer.setData('text/plain', node.id)
+              drag?.start()
+            }
+            dragPreview.start(e)
+          },
+        onDragEnd: (e) => { if (dragPreview.clear()) drag?.end(e.dataTransfer.dropEffect === 'copy') },
+      }}
+      actionsClassName={css.rowActions}
+      label={(
+        <>
+          {/* Pending interaction and own or descendant activity outrank the
+              unread reminder, which returns after activity stops
+              and clears after the visible content is acknowledged. Archived rows keep the slot
+              blank — the grayed row carries the archived look — and their live
+              status stays on the hover card only. */}
+          <span className={css.slot} aria-hidden="true">
+            {!row.archived && !row.blank && (showStatus
+              ? <SessionStatusDots statuses={statuses} />
+              : renderSlot('sidebar.session.row.leading', { sessionId: node.id }))}
           </span>
-          {renderSlot('sidebar.session.row.trailing', { sessionId: node.id })}
-          {row.pinned && !row.archived && <PinnedIndicator t={t} />}
-        </span>
+          <MarqueeText
+            ref={titleRef}
+            className={css.title}
+            onMouseDown={armRename}
+            onDoubleClick={row.blank || !renamable ? undefined : requestRename}
+          >
+            {title}
+          </MarqueeText>
+          {/* Blank rows have no first prompt, so neither trailing details nor
+              actions for existing content are available. */}
+          {!row.blank && (
+            <span className={css.rowResting} aria-hidden="true">
+              <span
+                className={clsx(css.time, primaryStatus.trailingLabel === undefined && css.timestamp)}
+              >
+                {primaryStatus.trailingLabel ?? timeLabel(row.updatedAt, now, t)}
+              </span>
+              {renderSlot('sidebar.session.row.trailing', { sessionId: node.id })}
+              {row.pinned && !row.archived && <PinnedIndicator t={t} />}
+            </span>
+          )}
+        </>
       )}
-      {/* The strip's clicks stay in the strip: the trigger and every
-          row.action entry act without also opening the row, so an entry's
-          button needs no propagation handling of its own. */}
-      {!row.blank && (
-        <span className={css.rowActions} onClick={(e) => { e.stopPropagation() }}>
+      actions={!row.blank && (
+        <>
           {renderFactorySlot('contextMenu.button', {
             target: { kind: 'session', value: { sessionId: node.id, displayTitle: row.title } },
             label: t('actions.session.aria', { name: title }),
@@ -708,9 +696,20 @@ export function SessionNodeItem({
           <span className={css.rowQuickActions}>
             {renderSlot('sidebar.workspaces.session.row.action', { sessionId: node.id, displayTitle: row.title })}
           </span>
-        </span>
+        </>
       )}
-    </div>
+      selected={selected}
+      onActivate={activate}
+      rowAttributes={{
+        'data-row-key': `session:${node.id}`,
+        onPointerEnter: marquee.onPointerEnter,
+        onPointerLeave: marquee.onPointerLeave,
+      }}
+      itemAttributes={{
+        ...getTriggerProps(row.blank ? undefined : { kind: 'session', value: { sessionId: node.id, displayTitle: row.title } }, undefined, menuOpener),
+        ...(row.archived ? { 'aria-description': t('toast.archivedNotOpenable') } : {}),
+      }}
+    />
   )
   return (
     <HoverCard

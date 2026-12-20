@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
-import type { ComponentProps } from 'react'
+import { act, cleanup, createEvent, fireEvent, render as testingRender, screen } from '@testing-library/react'
+import type { ComponentProps, ReactElement } from 'react'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { allowAllAccess, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
-import { HoverCardGroup, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { HoverCardGroup, Tooltip, TreeView } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { RowDragProps } from '../src/client/rows/Rows.tsx'
@@ -25,6 +25,13 @@ afterEach(() => { vi.unstubAllGlobals() })
 
 const t = makeTranslate(zh, commonZh) as never
 const tEn = makeTranslate(en, commonEn) as never
+
+function render(ui: ReactElement) {
+  const view = testingRender(<TreeView label="Test tree">{ui}</TreeView>)
+  const rerender = view.rerender
+  view.rerender = (next) => { rerender(<TreeView label="Test tree">{next}</TreeView>) }
+  return view
+}
 
 const sid = (id: string) => id as SessionId
 const wid = (id: string) => id as WorkspaceId
@@ -157,7 +164,12 @@ describe('Workspace and Session hover handoff', () => {
 
 /** jsdom lacks DragEvent — fireEvent builds no dataTransfer, which a Session row reads at drag end. */
 function dragEnd(row: Element, dropEffect: DataTransfer['dropEffect'] = 'none'): void {
-  fireEvent.dragEnd(row, { dataTransfer: { dropEffect } })
+  const target = row.querySelector('[data-tree-label]') ?? row
+  fireEvent.dragEnd(target, { dataTransfer: { dropEffect } })
+}
+
+function rowLabel(row: Element): HTMLElement {
+  return row.querySelector<HTMLElement>('[data-tree-label]')!
 }
 
 const dataTransfer = { effectAllowed: '', dropEffect: '', setData: vi.fn(), setDragImage: vi.fn() }
@@ -183,16 +195,16 @@ describe('native row drag previews', () => {
         runningSubagentCount: 0, completed: false, failed: false, updatedAt: 0, pinned: false, archived: false,
       }} currentId={undefined} now={0} onOpen={vi.fn()} drag={drag} t={t} />)
     const row = screen.getByRole('treeitem')
-    stubRect(row)
-    row.style.paddingInlineStart = '32px'
+    stubRect(rowLabel(row))
+    rowLabel(row).style.paddingInlineStart = '32px'
     const transfer = {
       effectAllowed: '', setData: vi.fn(),
       setDragImage: vi.fn<(image: HTMLElement, x: number, y: number) => void>(),
     }
     const start = () => {
-      const event = createEvent.dragStart(row, { dataTransfer: transfer })
+      const event = createEvent.dragStart(rowLabel(row), { dataTransfer: transfer })
       Object.defineProperties(event, { clientX: { value: 65 }, clientY: { value: 112 } })
-      fireEvent(row, event)
+      fireEvent(rowLabel(row), event)
       return transfer.setDragImage.mock.calls.at(-1)![0]
     }
     return { ...view, row, drag, transfer, start }
@@ -223,7 +235,7 @@ describe('native row drag previews', () => {
     expect(image.firstElementChild).not.toBe(row)
     expect(screen.getAllByRole('treeitem')).toEqual([row])
     expect(row.getAttribute('style')).toBe(originalStyle)
-    expect(row.getAttribute('draggable')).toBe('true')
+    expect(rowLabel(row).getAttribute('draggable')).toBe('true')
   })
 
   it.each(['workspace', 'session'] as const)('keeps %s dragging active when the browser rejects its preview', (kind) => {
@@ -245,7 +257,7 @@ describe('native row drag previews', () => {
       id: sid('session'), title: 'Draggable row', blank: false, running: false,
       runningSubagentCount: 0, completed: false, failed: false, updatedAt: 0, pinned: false, archived: true,
     }} currentId={undefined} now={0} onOpen={vi.fn()} drag={drag} t={t} />)
-    expect(row.getAttribute('draggable')).toBe('false')
+    expect(rowLabel(row).getAttribute('draggable')).toBe('false')
     dragEnd(row)
     expect(image.isConnected).toBe(false)
     expect(drag.end).toHaveBeenCalledOnce()
@@ -484,9 +496,9 @@ describe('workspace browser rows', () => {
     const opener = openMenu.mock.lastCall?.[2] as string
     // The conversation title opens a menu for the same Session under its own opener.
     view.rerender(<SessionNodeItem {...props} useContextMenuOpener={select => select('conversation-title')} />)
-    expect(row.className).not.toContain(rowCss.menuOpen)
+    expect(row.parentElement?.className).not.toContain(rowCss.menuOpen)
     view.rerender(<SessionNodeItem {...props} useContextMenuOpener={select => select(opener)} />)
-    expect(row.className).toContain(rowCss.menuOpen)
+    expect(row.parentElement?.className).toContain(rowCss.menuOpen)
   })
 
   it('shows the green unread dot only on an unread session (live activity wins the slot)', () => {
@@ -632,10 +644,10 @@ describe('workspace browser rows', () => {
     // A menu for the same Workspace opened by another element leaves the row unchanged.
     view.rerender(<ProjectRowItem group={group} onToggle={onToggle} onCreate={vi.fn()} t={t}
       useContextMenuOpener={select => select('elsewhere')} />)
-    expect(screen.getByRole('treeitem').className).not.toContain(rowCss.menuOpen)
+    expect(screen.getByRole('treeitem').parentElement?.className).not.toContain(rowCss.menuOpen)
     view.rerender(<ProjectRowItem group={group} onToggle={onToggle} onCreate={vi.fn()} t={t}
       useContextMenuOpener={select => select(opener)} />)
-    expect(screen.getByRole('treeitem').className).toContain(rowCss.menuOpen)
+    expect(screen.getByRole('treeitem').parentElement?.className).toContain(rowCss.menuOpen)
   })
 
   it('workspace row offers only the actions its Workspace access snapshot allows', () => {
@@ -653,7 +665,7 @@ describe('workspace browser rows', () => {
     expect(useWorkspaceAccess).toHaveBeenCalledWith(wid('project'), 'session/create')
     // Mutations stay gated while the menu remains available for file-manager and plugin actions.
     expect(screen.queryByRole('button', { name: '在“Project”中新建会话' })).toBeNull()
-    expect(screen.getByRole('treeitem').getAttribute('draggable')).toBe('false')
+    expect(rowLabel(screen.getByRole('treeitem')).getAttribute('draggable')).toBe('false')
     expect(screen.getByRole('button', { name: '工作区“Project”的操作' })).toBeTruthy()
     allowed.clear()
     view.rerender(<ProjectRowItem {...props} useWorkspaceAccess={useWorkspaceAccess} />)
@@ -664,7 +676,7 @@ describe('workspace browser rows', () => {
       allowed.add(endpoint)
     }
     view.rerender(<ProjectRowItem {...props} useWorkspaceAccess={useWorkspaceAccess} />)
-    expect(screen.getByRole('treeitem').getAttribute('draggable')).toBe('true')
+    expect(rowLabel(screen.getByRole('treeitem')).getAttribute('draggable')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: '在“Project”中新建会话' }))
     expect(props.onCreate).toHaveBeenCalledExactlyOnceWith(props.group.workspaceId)
   })
@@ -697,9 +709,9 @@ describe('workspace browser rows', () => {
     expect(useSessionAccess).toHaveBeenCalledWith(sid('s1'), 'session/rename')
     expect(useSessionAccess).toHaveBeenCalledWith(sid('s1'), 'workspace/insertSessionBefore')
     // Without reorder access the row still drags its Session to other drop targets, as a copy only.
-    expect(screen.getByRole('treeitem').getAttribute('draggable')).toBe('true')
+    expect(rowLabel(screen.getByRole('treeitem')).getAttribute('draggable')).toBe('true')
     const transfer = { effectAllowed: '', setData: vi.fn(), setDragImage: vi.fn() }
-    fireEvent.dragStart(screen.getByRole('treeitem'), { dataTransfer: transfer })
+    fireEvent.dragStart(rowLabel(screen.getByRole('treeitem')), { dataTransfer: transfer })
     expect(transfer.effectAllowed).toBe('copy')
     expect(transfer.setData.mock.calls).toEqual([['application/x-dsh-session', 's1']])
     expect(drag.start).not.toHaveBeenCalled()
@@ -709,7 +721,7 @@ describe('workspace browser rows', () => {
 
     view.rerender(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} drag={drag}
       onRenameRequest={onRenameRequest} useSessionAccess={() => true} t={t} />)
-    expect(screen.getByRole('treeitem').getAttribute('draggable')).toBe('true')
+    expect(rowLabel(screen.getByRole('treeitem')).getAttribute('draggable')).toBe('true')
     // A browser rename arms on the first press and fires on the double-click; the helper states both.
     realDoubleClick(screen.getByText('One'))
     expect(onRenameRequest).toHaveBeenCalledWith(sid('s1'), 'One')
@@ -725,7 +737,7 @@ describe('workspace browser rows', () => {
         sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
       }
       render(<ProjectRowItem group={group} onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(screen.getByText('Project'))
       act(() => { vi.advanceTimersByTime(800) })
       // Card body: full title + cwd + absolute creation time.
       expect(screen.getAllByText('Project')).toHaveLength(2)
@@ -750,7 +762,7 @@ describe('workspace browser rows', () => {
       render(<ProjectRowItem group={group} onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
       const row = screen.getByRole('treeitem')
       const create = screen.getByRole('button', { name: '在“Project”中新建会话' })
-      fireEvent.pointerEnter(row.parentElement as HTMLElement)
+      fireEvent.pointerEnter(screen.getByText('Project'))
       act(() => { vi.advanceTimersByTime(800) })
       expect(screen.getByText('/projects/project')).toBeTruthy()
 
@@ -783,7 +795,7 @@ describe('workspace browser rows', () => {
       render(<ProjectRowItem group={group} onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
       const row = screen.getByRole('treeitem')
       const create = screen.getByRole('button', { name: '在“Project”中新建会话' })
-      fireEvent.pointerEnter(row.parentElement as HTMLElement)
+      fireEvent.pointerEnter(screen.getByText('Project'))
       fireEvent.pointerEnter(create)
       act(() => { vi.advanceTimersByTime(1000) })
       expect(screen.getByRole('tooltip').textContent).toBe('新会话')
@@ -807,7 +819,7 @@ describe('workspace browser rows', () => {
         sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
       }
       render(<ProjectRowItem group={group} home="/home/u" onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(screen.getByText('Project'))
       act(() => { vi.advanceTimersByTime(800) })
       expect(screen.getByText('~/Documents/project')).toBeTruthy()
       expect(screen.queryByText('/home/u/Documents/project')).toBeNull()
@@ -827,7 +839,7 @@ describe('workspace browser rows', () => {
         sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
       }
       render(<ProjectRowItem group={group} home="/home/u" onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(screen.getByText('Project'))
       act(() => { vi.advanceTimersByTime(800) })
       expect(screen.getAllByText('Project')).toHaveLength(2)
       expect(screen.getByText(/^创建于 \d+年\d+月\d+日 /)).toBeTruthy()
@@ -845,7 +857,7 @@ describe('workspace browser rows', () => {
         sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
       }
       render(<ProjectRowItem group={group} home="C:\\Users\\u" onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(screen.getByText('Project'))
       act(() => { vi.advanceTimersByTime(800) })
       expect(screen.getByText('C:\\Users\\u\\project')).toBeTruthy()
     } finally {
@@ -1106,7 +1118,7 @@ describe('workspace browser rows', () => {
       expect(title.nextElementSibling?.textContent).toBe(compactLabel)
       expect(rowCss.timestamp).toBeTypeOf('string')
       expect(title.nextElementSibling?.firstElementChild?.classList.contains(rowCss.timestamp!)).toBe(false)
-      expect(row.querySelector('[class*="time"]')?.getAttribute('aria-hidden')).toBe('true')
+      expect(row.querySelector('[class*="time"]')?.parentElement?.getAttribute('aria-hidden')).toBe('true')
       expect(row.textContent).not.toContain('刚刚')
 
       view.rerender(<SessionNodeItem node={{ ...node, running: false }} currentId={undefined} now={0}
@@ -1136,7 +1148,7 @@ describe('workspace browser rows', () => {
     render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={tEn} />)
     const row = screen.getByRole('treeitem')
     expect(screen.getByText('Needs input').parentElement?.nextElementSibling?.textContent).toBe(compactLabel)
-    expect(screen.getByText(compactLabel).getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getByText(compactLabel).closest('[aria-hidden="true"]')).toBeTruthy()
     expect(row.textContent).not.toContain('now')
   })
 
@@ -1210,8 +1222,8 @@ describe('workspace browser rows', () => {
     )
     const row = screen.getByRole('treeitem')
     stubRect(row)
-    expect(row.getAttribute('draggable')).toBe('true')
-    fireEvent.dragStart(row, { dataTransfer })
+    expect(rowLabel(row).getAttribute('draggable')).toBe('true')
+    fireEvent.dragStart(rowLabel(row), { dataTransfer })
     expect(inactive.start).toHaveBeenCalledOnce()
     // Inactive drag: hover and drop are rejected.
     fireEvent.dragOver(row, { dataTransfer })
@@ -1221,7 +1233,7 @@ describe('workspace browser rows', () => {
     dragEnd(row)
     expect(inactive.end).toHaveBeenCalledExactlyOnceWith(false)
     // A copy accepted by another drop target tells the owner to discard the marker.
-    fireEvent.dragStart(row, { dataTransfer })
+    fireEvent.dragStart(rowLabel(row), { dataTransfer })
     dragEnd(row, 'copy')
     expect(inactive.end).toHaveBeenLastCalledWith(true)
 
@@ -1229,20 +1241,20 @@ describe('workspace browser rows', () => {
     rerender(
       <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} drag={active} t={t} />,
     )
-    stubRect(screen.getByRole('treeitem'))
+    stubRect(rowLabel(screen.getByRole('treeitem')))
     // Top half hovers/drops 'before'; bottom half 'after' (row mid = 117).
-    fireDrag(screen.getByRole('treeitem'), 'dragOver', 105)
+    fireDrag(rowLabel(screen.getByRole('treeitem')), 'dragOver', 105)
     expect(active.hover).toHaveBeenCalledWith('before')
-    fireDrag(screen.getByRole('treeitem'), 'dragOver', 130)
+    fireDrag(rowLabel(screen.getByRole('treeitem')), 'dragOver', 130)
     expect(active.hover).toHaveBeenCalledWith('after')
-    fireDrag(screen.getByRole('treeitem'), 'drop', 130)
+    fireDrag(rowLabel(screen.getByRole('treeitem')), 'drop', 130)
     expect(active.drop).toHaveBeenCalledWith('after')
 
     const after = dragProps({ active: true, marker: 'after' })
     rerender(
       <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} drag={after} t={t} />,
     )
-    expect(screen.getByRole('treeitem').className).toMatch(/dropAfter/)
+    expect(screen.getByRole('treeitem').parentElement?.className).toMatch(/dropAfter/)
   })
 
   it('marks a pinned row and keeps it draggable', () => {
@@ -1254,8 +1266,8 @@ describe('workspace browser rows', () => {
       drag={dragProps()} t={t} />)
     const row = screen.getByRole('treeitem')
     // Reorderable within the pinned block; the browser gates the targets.
-    expect(row.getAttribute('draggable')).toBe('true')
-    expect(screen.getByRole('img', { name: '已置顶' })).toBeTruthy()
+    expect(rowLabel(row).getAttribute('draggable')).toBe('true')
+    expect(row.querySelector('[aria-label="已置顶"]')).toBeTruthy()
 
     view.rerender(<SessionNodeItem node={{ ...node, pinned: false }} currentId={undefined} now={0} onOpen={vi.fn()}
       drag={dragProps()} t={t} />)
@@ -1269,7 +1281,7 @@ describe('workspace browser rows', () => {
       runningSubagentCount: 0, completed: false, failed: false, updatedAt: 0, pinned: false, archived: state === 'archived',
     }} currentId={undefined} now={0} onOpen={vi.fn()} drag={drag} t={t} />)
     const row = screen.getByRole('treeitem')
-    expect(row.getAttribute('draggable')).toBe('false')
+    expect(rowLabel(row).getAttribute('draggable')).toBe('false')
     dragEnd(row.firstElementChild!)
     dragEnd(row)
     expect(drag.end).not.toHaveBeenCalled()
@@ -1283,8 +1295,8 @@ describe('workspace browser rows', () => {
     render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()}
       drag={dragProps()} t={t} />)
     const row = screen.getByRole('treeitem')
-    expect(row.className).toMatch(/archived/)
-    expect(row.getAttribute('draggable')).toBe('false')
+    expect(rowLabel(row).className).toMatch(/archived/)
+    expect(rowLabel(row).getAttribute('draggable')).toBe('false')
     // No leading marker: the grayed row alone carries the archived look, and
     // the pin marker stays off an archived row.
     expect(screen.queryByRole('img', { name: '已归档' })).toBeNull()
@@ -1351,7 +1363,7 @@ describe('workspace browser rows', () => {
     render(<SearchResultItem result={result} currentId={undefined}
       onOpen={vi.fn()} onUnarchive={vi.fn()} useSessionAccess={allowAllAccess.useSessionAccess} t={t} />)
     const row = screen.getByRole('treeitem')
-    expect(row.className).toMatch(/archived/)
+    expect(rowLabel(row).className).toMatch(/archived/)
     // No leading marker: the grayed row alone carries the archived look.
     expect(screen.queryByRole('img', { name: '已归档' })).toBeNull()
   })
@@ -1399,7 +1411,7 @@ describe('session row decoration seats', () => {
     render(<SessionNodeItem node={idle} currentId={undefined} now={0} onOpen={onOpen} t={t} />)
     const row = screen.getByRole('treeitem')
     expect(row.hasAttribute('aria-label')).toBe(false)
-    expect(row.hasAttribute('aria-labelledby')).toBe(false)
+    expect(row.hasAttribute('aria-labelledby')).toBe(true)
     expect(screen.getByRole('button', { name: '会话“Idle Session”的操作' })).toBeTruthy()
     expect(row.tabIndex).toBe(0)
     fireEvent.keyDown(row, { key: 'ArrowDown' })

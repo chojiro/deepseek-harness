@@ -331,6 +331,7 @@ it('expands React-derived identity and render props for an occurrence', async ()
 it('navigates the tree by keyboard, draws all bounds, and resizes the panes', async () => {
   const { container } = await setup()
   const sidebar = container.querySelector<HTMLElement>('[data-slot-tree-key="slot:sidebar"]')!
+  act(() => { sidebar.focus() })
   act(() => { fireEvent.click(sidebar) })
   act(() => { fireEvent.keyDown(sidebar, { key: 'ArrowUp' }) })
   const previous = container.querySelector<HTMLElement>('[aria-selected="true"]')
@@ -359,13 +360,14 @@ it('navigates the tree by keyboard, draws all bounds, and resizes the panes', as
 
 it('moves selection and focus to the ancestor when collapsing its branch', async () => {
   const { container } = await setup()
-  const root = container.querySelector<HTMLElement>('[data-slot-tree-key="slot:root"]')!
   const child = container.querySelector<HTMLElement>('[data-slot-tree-key="slot:devtools.bottom.tab"]')!
+  act(() => { child.focus() })
   act(() => { fireEvent.click(child) })
   expect(child.getAttribute('aria-selected')).toBe('true')
   expect(child.tabIndex).toBe(0)
-  const disclosure = root.querySelector<HTMLButtonElement>('button')!
-  act(() => { fireEvent.click(disclosure) })
+  const currentRoot = container.querySelector<HTMLElement>('[data-slot-tree-key="slot:root"]')!
+  act(() => { currentRoot.focus() })
+  act(() => { fireEvent.keyDown(currentRoot, { key: 'ArrowLeft' }) })
   expect(container.querySelector('[data-slot-tree-key="slot:devtools.bottom.tab"]')).toBeNull()
   const selected = container.querySelector<HTMLElement>('[data-slot-tree-key="slot:root"]')!
   expect(selected.getAttribute('aria-selected')).toBe('true')

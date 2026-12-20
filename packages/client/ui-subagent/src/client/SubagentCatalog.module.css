@@ -124,6 +124,15 @@
   position: relative;
   min-width: 0;
 }
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 .menuBody > [role="tree"] > .node {
   margin-left: -2px;
 }
@@ -361,6 +370,30 @@
 
 /* A leaf beside expandable siblings keeps their disclosure column before its status marker. */
 .children > .node > .row:has(> .disclosureSpace)::before {
+  width: 33px;
+}
+
+.rowActions {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 1;
+}
+
+.node > [role="treeitem"]:focus-visible .clickarea {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.children > .node > [role="treeitem"] > .row::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--branch-anchor-y) - 0.25px);
+  left: -3px;
+  width: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.children > .node > [role="treeitem"] > .row:has(> .disclosureSpace)::before {
   width: 33px;
 }
 
