@@ -204,7 +204,6 @@ function ProjectRow({
   // The row's gesture and its button share one opener id, so a menu for the
   // same Workspace opened elsewhere leaves this row unchanged.
   const menuOpener = useId()
-  const titleId = useId()
   const menuOpen = useContextMenuOpener(opener => opener === menuOpener)
   const dragPreview = useRowDragPreview(css.dragPreview as string, DRAG_PREVIEW_PROPERTIES)
   const workspaceMenuTarget = row.workspaceId !== undefined && row.cwd !== undefined
@@ -214,7 +213,6 @@ function ProjectRow({
       className={clsx(css.projectRow, menuOpen && css.menuOpen)}
       data-row-key={`workspace:${group.key}`}
       role="treeitem"
-      aria-labelledby={titleId}
       aria-level={level}
       aria-expanded={row.expanded}
       onClick={onToggle}
@@ -241,7 +239,7 @@ function ProjectRow({
         <IconTriangleRightFillRegular className={clsx(css.arrow, row.expanded && css.arrowOpen)} />
       </span>
       <span className={css.projectText}>
-        <span id={titleId} className={css.title}>{label}</span>
+        <span className={css.title}>{label}</span>
       </span>
       <span className={css.rowActions}>
         {workspaceMenuTarget !== undefined && (
@@ -451,13 +449,11 @@ export function SearchResultItem({
   const canUnarchive = useSessionAccess(result.id, 'workspace/unarchiveSession')
   const statuses = sessionStatuses(result, t)
   const primaryStatus = statuses[0]
-  const titleId = useId()
   return (
     <div
       className={clsx(css.searchResultRow, selected && css.selected, result.archived && css.archived)}
       data-row-key={`search:${result.id}`}
       role="treeitem"
-      aria-labelledby={titleId}
       aria-level={1}
       aria-selected={selected}
       aria-description={result.archived ? t('toast.archivedNotOpenable') : undefined}
@@ -481,7 +477,7 @@ export function SearchResultItem({
             <SessionStatusDots statuses={statuses} />
           )}
         </span>
-        <span id={titleId} className={css.searchResultTitle}>{result.title || t('session.untitled')}</span>
+        <span className={css.searchResultTitle}>{result.title || t('session.untitled')}</span>
         {result.archived && canUnarchive && (
           <span className={css.rowActions}>
             <Tooltip label={t('actions.unarchive')} side="bottom" align="end" delayMs={500} portal>
@@ -581,7 +577,6 @@ export function SessionNodeItem({
   // The row's gesture and its button share one opener id, so the conversation
   // title's menu for the same Session leaves this row unchanged.
   const menuOpener = useId()
-  const titleId = useId()
   const menuOpen = useContextMenuOpener(opener => opener === menuOpener)
   const dragPreview = useRowDragPreview(css.dragPreview as string, DRAG_PREVIEW_PROPERTIES)
   const rowRef = useRef<HTMLDivElement>(null)
@@ -619,7 +614,6 @@ export function SessionNodeItem({
         drag?.marker === 'before' && css.dropBefore, drag?.marker === 'after' && css.dropAfter,
       )}
       role="treeitem"
-      aria-labelledby={titleId}
       aria-level={level}
       aria-selected={selected}
       aria-description={row.archived ? t('toast.archivedNotOpenable') : undefined}
@@ -680,7 +674,6 @@ export function SessionNodeItem({
       </span>
       <MarqueeText
         ref={titleRef}
-        id={titleId}
         className={css.title}
         onMouseDown={armRename}
         onDoubleClick={row.blank || !renamable ? undefined : requestRename}
