@@ -56,13 +56,16 @@ it('honors prevented and nested gestures, portals, repeats, composition, and mis
   const button = view.getByRole('button', { name: 'Inner' })
   fireEvent.contextMenu(button, { clientX: 1, clientY: 2 })
   fireEvent.keyDown(button, { key: 'ContextMenu' })
+  expect(open).toHaveBeenCalledTimes(1)
+  fireEvent.contextMenu(button)
   expect(open).toHaveBeenCalledTimes(2)
   expect(open).toHaveBeenLastCalledWith(target('inner'), { x: 0, y: 0 })
   fireEvent.contextMenu(view.getByRole('button', { name: 'Blocked' }))
   fireEvent.keyDown(view.getByRole('button', { name: 'Blocked' }), { key: 'ContextMenu' })
-  for (const extra of [{ repeat: true }, { isComposing: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { key: 'Enter' }]) {
-    fireEvent.keyDown(button, { key: 'ContextMenu', ...extra })
+  for (const extra of [{ repeat: true }, { isComposing: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+    fireEvent.keyDown(button, { key: 'F10', shiftKey: true, ...extra })
   }
+  fireEvent.keyDown(button, { key: 'Enter' })
   const prevented = createEvent.contextMenu(button)
   prevented.preventDefault(); fireEvent(button, prevented)
   expect(open).toHaveBeenCalledTimes(2)

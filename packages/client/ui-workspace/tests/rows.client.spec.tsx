@@ -1398,6 +1398,8 @@ describe('session row decoration seats', () => {
     const onOpen = vi.fn()
     render(<SessionNodeItem node={idle} currentId={undefined} now={0} onOpen={onOpen} t={t} />)
     const row = screen.getByRole('treeitem')
+    expect(row.getAttribute('aria-label')).toBe('Idle Session')
+    expect(screen.getByRole('button', { name: '会话“Idle Session”的操作' })).toBeTruthy()
     expect(row.tabIndex).toBe(0)
     fireEvent.keyDown(row, { key: 'ArrowDown' })
     expect(onOpen).not.toHaveBeenCalled()

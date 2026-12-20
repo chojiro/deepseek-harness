@@ -37,8 +37,10 @@ export function createContextMenuBindings<Target extends object = ContextMenuTar
         },
         onKeyDown(event) {
           handlers.onKeyDown?.(event)
+          // Shift+F10 has no native contextmenu event; the Applications key does,
+          // and that event opens the menu once without a second keydown open.
           if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.ctrlKey || event.altKey || event.metaKey
-            || !(event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey)) return
+            || !(event.key === 'F10' && event.shiftKey)) return
           const rect = event.currentTarget.getBoundingClientRect()
           show(event, rect.left, rect.bottom)
         },

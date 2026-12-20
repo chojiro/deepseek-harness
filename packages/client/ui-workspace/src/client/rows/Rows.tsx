@@ -213,6 +213,7 @@ function ProjectRow({
       className={clsx(css.projectRow, menuOpen && css.menuOpen)}
       data-row-key={`workspace:${group.key}`}
       role="treeitem"
+      aria-label={label}
       aria-level={level}
       aria-expanded={row.expanded}
       onClick={onToggle}
@@ -454,6 +455,7 @@ export function SearchResultItem({
       className={clsx(css.searchResultRow, selected && css.selected, result.archived && css.archived)}
       data-row-key={`search:${result.id}`}
       role="treeitem"
+      aria-label={result.title || t('session.untitled')}
       aria-level={1}
       aria-selected={selected}
       aria-description={result.archived ? t('toast.archivedNotOpenable') : undefined}
@@ -614,6 +616,7 @@ export function SessionNodeItem({
         drag?.marker === 'before' && css.dropBefore, drag?.marker === 'after' && css.dropAfter,
       )}
       role="treeitem"
+      aria-label={title}
       aria-level={level}
       aria-selected={selected}
       aria-description={row.archived ? t('toast.archivedNotOpenable') : undefined}
