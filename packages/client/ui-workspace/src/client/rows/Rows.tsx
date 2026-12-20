@@ -18,6 +18,7 @@ import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionDragType, WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
+import type { TreeItemProps } from './tree-navigation.ts'
 import css from './Rows.module.css'
 
 /** Sidebar-owned layout values needed by row copies mounted outside the sidebar. */
@@ -128,6 +129,10 @@ function rowHalf(e: { clientY: number; currentTarget: HTMLElement }): 'before' |
 /** Owner props of one Workspace header row; the access Hooks are the browser root's own standard seats. */
 type ProjectRowItemProps = {
   group: GroupNode
+  /** Roving tree-item props supplied by the containing tree. */
+  treeItem?: TreeItemProps | undefined
+  /** One-based tree depth. */
+  level?: number | undefined
   newShortcut?: ShortcutCatalogEntry | undefined
   containsCurrentDescendant?: boolean
   onToggle: () => void
@@ -186,7 +191,7 @@ function WorkspaceProjectRow({ workspaceId, ...props }: ProjectRowItemProps & { 
 }
 
 function ProjectRow({
-  group, containsCurrentDescendant = false, onToggle, drag: offeredDrag, home, newShortcut, t, actions,
+  group, treeItem, level, containsCurrentDescendant = false, onToggle, drag: offeredDrag, home, newShortcut, t, actions,
   renderFactorySlot, useContextMenuOpener, useContextMenu,
 }: Omit<ProjectRowItemProps, 'onCreate'> & { actions: ProjectRowActions }) {
   const { getTriggerProps } = useContextMenu()
@@ -208,11 +213,14 @@ function ProjectRow({
       className={clsx(css.projectRow, menuOpen && css.menuOpen)}
       data-row-key={`workspace:${group.key}`}
       role="treeitem"
+      aria-level={level}
       aria-expanded={row.expanded}
       onClick={onToggle}
+      onFocus={treeItem?.onFocus}
       {...getTriggerProps(workspaceMenuTarget === undefined
         ? undefined
-        : { kind: 'workspace', value: { ...workspaceMenuTarget, displayTitle: label } }, undefined, menuOpener)}
+        : { kind: 'workspace', value: { ...workspaceMenuTarget, displayTitle: label } },
+      treeItem === undefined ? undefined : { tabIndex: treeItem.tabIndex, onKeyDown: treeItem.onKeyDown }, menuOpener)}
       draggable={drag !== undefined}
       onDragStart={drag === undefined
         ? undefined
@@ -428,12 +436,13 @@ function SessionHoverContent({ node, cwd, now, renderSlot, t }: {
  * @returns the result row.
  */
 export function SearchResultItem({
-  result, currentId, onOpen, onUnarchive, useSessionAccess, t,
+  result, currentId, onOpen, onUnarchive, useSessionAccess, treeItem, t,
 }: {
   result: SearchResultNode
   currentId: string | undefined
   onOpen: (id: SearchResultNode['id']) => void
   onUnarchive: (id: SearchResultNode['id']) => void
+  treeItem?: TreeItemProps | undefined
   t: RowTranslate
 } & Pick<WorkspaceBrowserProps, 'useSessionAccess'>) {
   const selected = result.id === currentId
@@ -443,9 +452,20 @@ export function SearchResultItem({
   return (
     <div
       className={clsx(css.searchResultRow, selected && css.selected, result.archived && css.archived)}
+      data-row-key={`search:${result.id}`}
       role="treeitem"
+      aria-level={1}
       aria-selected={selected}
       aria-description={result.archived ? t('toast.archivedNotOpenable') : undefined}
+      tabIndex={treeItem?.tabIndex ?? 0}
+      onFocus={treeItem?.onFocus}
+      onKeyDown={(event) => {
+        treeItem?.onKeyDown(event)
+        if (event.defaultPrevented || event.target !== event.currentTarget
+          || (event.key !== 'Enter' && event.key !== ' ') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        event.preventDefault()
+        onOpen(result.id)
+      }}
       onClick={() => { onOpen(result.id) }}
     >
       <span className={css.searchResultHeading}>
@@ -511,12 +531,16 @@ export function SearchResultItem({
  * @returns the session row.
  */
 export function SessionNodeItem({
-  node, currentId, now, onOpen, onRenameRequest, renderSlot, renderFactorySlot, useContextMenuOpener,
+  node, currentId, now, onOpen, onRenameRequest, renderSlot, renderFactorySlot, useContextMenuOpener, treeItem, level,
   useContextMenu, onReveal, drag, home, useSessionAccess, t,
 }: {
   useContextMenu: WorkspaceBrowserProps['useContextMenu']
   renderFactorySlot: WorkspaceBrowserProps['renderFactorySlot']
   useContextMenuOpener: WorkspaceBrowserProps['useContextMenuOpener']
+  /** Roving tree-item props supplied by the containing tree. */
+  treeItem?: TreeItemProps | undefined
+  /** One-based tree depth. */
+  level?: number | undefined
   node: SessionNode
   currentId: string | undefined
   now: number
@@ -590,17 +614,23 @@ export function SessionNodeItem({
         drag?.marker === 'before' && css.dropBefore, drag?.marker === 'after' && css.dropAfter,
       )}
       role="treeitem"
+      aria-level={level}
       aria-selected={selected}
       aria-description={row.archived ? t('toast.archivedNotOpenable') : undefined}
-      tabIndex={0}
+      onFocus={treeItem?.onFocus}
 
       onClick={() => { onOpen(node.id) }}
-      {...getTriggerProps(row.blank ? undefined : { kind: 'session', value: { sessionId: node.id, displayTitle: row.title } }, { onKeyDown: (event) => {
-        if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
-        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        event.preventDefault()
-        onOpen(node.id)
-      } }, menuOpener)}
+      {...getTriggerProps(row.blank ? undefined : { kind: 'session', value: { sessionId: node.id, displayTitle: row.title } }, {
+        tabIndex: treeItem?.tabIndex ?? 0,
+        onKeyDown: (event) => {
+          treeItem?.onKeyDown(event)
+          if (event.defaultPrevented) return
+          if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+          event.preventDefault()
+          onOpen(node.id)
+        },
+      }, menuOpener)}
       onPointerEnter={marquee.onPointerEnter}
       onPointerLeave={marquee.onPointerLeave}
       draggable={draggable}

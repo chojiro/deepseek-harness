@@ -146,4 +146,30 @@ describe('web e2e: blank New Session folding quota', () => {
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   })
+
+  it('moves focus through the tree with arrows and toggles the workspace without a pointer', async () => {
+    const sidebar = page.getByRole('tree', { name: 'Sessions' })
+    const workspaceRow = sidebar.getByRole('treeitem').first()
+    const activeRow = () => page.evaluate(() => {
+      const active = document.activeElement
+      return active instanceof HTMLElement
+        ? { role: active.getAttribute('role'), text: active.textContent ?? '', expanded: active.getAttribute('aria-expanded') }
+        : null
+    })
+    await workspaceRow.focus()
+    await page.keyboard.press('Home')
+    expect((await activeRow())?.role).toBe('treeitem')
+    await page.keyboard.press('ArrowRight')
+    expect((await activeRow())?.text).toContain('New Session')
+    await page.keyboard.press('ArrowLeft')
+    expect((await activeRow())?.role).toBe('treeitem')
+    await page.keyboard.press('ArrowLeft')
+    expect((await activeRow())?.expanded).toBe('false')
+    await page.keyboard.press('Enter')
+    expect((await activeRow())?.expanded).toBe('true')
+    await page.keyboard.press('ArrowDown')
+    expect((await activeRow())?.text).toContain('New Session')
+    expect(tripwire.pageErrors).toEqual([])
+    expect(tripwire.warnings).toEqual([])
+  })
 })
