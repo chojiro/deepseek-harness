@@ -12,11 +12,13 @@
   - button "Jump to turn 1"
   - button "Jump to turn 2"
   - button "Jump to turn 3"
+- heading "User message" [level=2]
 - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
 - button "Copy"
 - status: Stopped
 - button "Stopped" [disabled] [expanded]
 - button "Injected context"
+- heading "Assistant message" [level=2]
 - paragraph: partial
 - text: Stopped
 - button "Copy"
@@ -24,21 +26,26 @@
 - button "Bad response"
 - button "Branch into a new conversation"
 - text: {{clock}}
+- heading "User message" [level=2]
 - button "queued.png, click to view original":
   - img "queued.png"
 - text: Compare with this screenshot {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}"
+- heading "Assistant message" [level=2]
 - paragraph: Event sourcing is a pattern where all changes to an application's state are stored as an immutable, append-only sequence of events, rather than persisting only the current state, enabling full auditability, temporal queries, and event-driven architectures.
 - button "Copy"
 - button "Good response"
 - button "Bad response"
 - button "Branch into a new conversation"
-- text: {{clock}} Continue with the queued comparison {{clock}}
+- text: {{clock}}
+- heading "User message" [level=2]
+- text: Continue with the queued comparison {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}"
+- heading "Assistant message" [level=2]
 - paragraph: Event sourcing is a pattern where all changes to an application's state are stored as an immutable, append-only sequence of events, rather than persisting only the current state, enabling full auditability, temporal queries, and event-driven architectures.
 - button "Copy"
 - button "Good response"

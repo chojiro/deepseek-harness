@@ -8,6 +8,7 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Use the ask_user_question tool to ask me exactly one question with id "checkpoint", question "Ready to continue?", header "Checkpoint", and options labeled "Yes" and "No". After I answer, reply with one short sentence acknowledging my answer and stop. {{clock}}
 - button "Copy"
 - button "Context injection runtime-context"
@@ -16,7 +17,9 @@
 - text: Running
 - button "Ask question waiting"
 - status: Deep diving
-- text: "Deep diving for {{duration}} ··· Interjection: include the word BANANA in your final reply."
+- text: Deep diving for {{duration}} ···
+- heading "User message" [level=2]
+- text: "Interjection: include the word BANANA in your final reply."
 - button "Copy"
 - region "Ready to continue?":
   - text: Checkpoint

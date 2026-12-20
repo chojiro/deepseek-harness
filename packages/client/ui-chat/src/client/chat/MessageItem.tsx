@@ -209,7 +209,7 @@ const NO_MESSAGE_SOURCE: PropsRenderSlots<'conversation.chat.user.before'>['rend
 function UserStyleBubble({
   node, renderSlotChain, content, loadImage, renderFactorySlot, actions,
   pending = false, echo = false, batchStart = false,
-  referenceLabels, skillNames, previewAttachments, facts: inputFacts = EMPTY_TEXT_FACTS, interactive = false,
+  referenceLabels, skillNames, previewAttachments, facts: inputFacts = EMPTY_TEXT_FACTS, interactive = false, t,
 }: {
   content: readonly unknown[]
   renderFactorySlot: PropsRenderFactories['renderFactorySlot']
@@ -233,6 +233,8 @@ function UserStyleBubble({
   previewAttachments?: readonly UserContentAttachment[]
   /** Inputs used by text transforms, separate from row and rendering props. */
   facts?: Readonly<Partial<UserTextFacts>>
+  /** Chat dictionary for the message-role heading. */
+  t: ChatViewSlotProps['t']
 } & Pick<ChatNodeOwnerProps, 'loadImage'> & Pick<UserContentInput, 'interactive'>): ReactNode {
   const parts = useMemo(() => contentParts(content), [content])
   const prepared = useMemo<UserContentData>(() => ({
@@ -253,6 +255,7 @@ function UserStyleBubble({
       data-submission-echo={echo || undefined}
       data-chat-steering-batch={batchStart ? 'start' : undefined}
     >
+      <h2 className={a11yCss.visuallyHidden}>{t('message.heading.user')}</h2>
       {renderSlotChain('conversation.chat.user.before', { source: node.data.source, kind: node.kind }, { fallback: null })}
       {renderFactorySlot('conversation.chat.user.content', {
         content: prepared,
@@ -293,6 +296,7 @@ export function PendingSteeringBubble({ content, loadImage, renderFactorySlot, t
       loadImage={loadImage}
       pending
       actions={renderActions}
+      t={t}
     />
   )
 }
@@ -350,6 +354,7 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
       pending={submission.placement === 'steering'}
       echo
       actions={renderActions}
+      t={t}
     />
   )
 }
@@ -396,6 +401,7 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
       {...data.referenceLabels === undefined ? {} : { referenceLabels: data.referenceLabels }}
       {...data.skillNames === undefined ? {} : { skillNames: data.skillNames }}
       actions={renderActions}
+      t={t}
     />
   )
 })

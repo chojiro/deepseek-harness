@@ -20,26 +20,33 @@
 - status: Stopped
 - button "Stopped" [disabled] [expanded]
 - button "Injected context"
+- heading "Assistant message" [level=2]
 - paragraph: partial
 - text: Stopped
 - button "Copy"
 - button "Good response"
 - button "Bad response"
 - button "Branch into a new conversation"
-- text: {{clock}} Queue item to remove {{clock}}
+- text: {{clock}}
+- heading "User message" [level=2]
+- text: Queue item to remove {{clock}}
 - button "Copy"
 - status: Stopped
 - button "Stopped" [disabled]
+- heading "Assistant message" [level=2]
 - paragraph: partial
 - text: Stopped
 - button "Copy"
 - button "Good response"
 - button "Bad response"
 - button "Branch into a new conversation"
-- text: {{clock}} Wake the preserved queue {{clock}}
+- text: {{clock}}
+- heading "User message" [level=2]
+- text: Wake the preserved queue {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}"
+- heading "Assistant message" [level=2]
 - paragraph: Event sourcing is a pattern where all changes to an application's state are stored as an immutable, append-only sequence of events, rather than persisting only the current state, enabling full auditability, temporal queries, and event-driven architectures.
 - button "Copy"
 - button "Good response"

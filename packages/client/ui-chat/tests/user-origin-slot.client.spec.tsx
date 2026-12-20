@@ -89,7 +89,7 @@ describe('official user renderer origin seat', () => {
     )
     expect(origin).not.toBeNull()
     expect(bubble).not.toBeNull()
-    expect(row.firstElementChild).toBe(origin)
+    expect(row.firstElementChild).toBe(view.getByRole('heading', { level: 2, name: t('message.heading.user') }))
     expect(origin!.compareDocumentPosition(bubble!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
   })
 

@@ -8,11 +8,13 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Stream one TypeScript fence for the highlighting snapshot. {{clock}}
 - button "Copy"
 - button "Context injection runtime-context"
 - button "Context injection skill-catalog"
 - button "Context injection time-context"
+- heading "Assistant message" [level=2]
 - text: ts
 - button "Wrap lines" [pressed]
 - button "Copy"

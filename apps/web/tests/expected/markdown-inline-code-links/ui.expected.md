@@ -6,10 +6,12 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Show the local preview URL. {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}" [disabled]
+- heading "Assistant message" [level=2]
 - heading "Inline code links" [level=2]
 - paragraph:
   - text: "Preview:"
