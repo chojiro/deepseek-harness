@@ -29,6 +29,7 @@ import {
   owningParentFolder, pinCurrentBlank, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
 } from '../tree.ts'
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
+import { useTreeNavigation, type TreeRowDescriptor } from './tree-navigation.ts'
 import { FLAT_SESSION_ORDER_KEY, type SessionGroupBy } from '../stores.ts'
 import { WorkspacePickFlow, type WorkspacePickFlowHandle } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
@@ -486,6 +487,34 @@ function SessionTree({
     return children
   }, [groups, parents])
   const rootGroups = childrenByParent.get(undefined) ?? []
+  const treeItems: TreeRowDescriptor[] = []
+  const collectTreeItems = (group: GroupNode, depth: number, parentKey?: string): void => {
+    const workspaceKey = `workspace:${group.key}`
+    treeItems.push({
+      key: workspaceKey,
+      ...(parentKey === undefined ? {} : { parentKey }),
+      level: depth + 1,
+      expandable: true,
+      expanded: group.expanded,
+    })
+    if (group.expanded) {
+      for (const child of childrenByParent.get(group.key) ?? []) collectTreeItems(child, depth + 1, workspaceKey)
+    }
+    for (const node of watermarkRows(group.sessions, sessionWatermarks[group.key] ?? SESSION_WATERMARK_BASE).rows) {
+      treeItems.push({ key: `session:${node.id}`, parentKey: workspaceKey, level: depth + 2 })
+    }
+  }
+  for (const group of rootGroups) collectTreeItems(group, 0)
+  const toggleTreeGroup = useCallback((key: string, expanded: boolean): void => {
+    const groupKey = key.slice('workspace:'.length)
+    if (!expanded) dropWatermarks(current => withinGroupOf(parents, current, groupKey))
+    setGroupExpanded(groupKey, expanded)
+  }, [dropWatermarks, parents, setGroupExpanded])
+  const treeNavigation = useTreeNavigation({
+    items: treeItems,
+    fallbackKey: current === undefined ? undefined : `session:${current}`,
+    onToggle: toggleTreeGroup,
+  })
   const workspaceDropAtListStart = rootGroups[0]?.workspaceId !== undefined
     && workspaceDrag?.over?.id === rootGroups[0].workspaceId
     && workspaceDrag.over.half === 'before'
@@ -586,6 +615,8 @@ function SessionTree({
           setGroupExpanded={setGroupExpanded}
           startSession={startSession}
           drag={workspaceDragProps}
+          level={depth + 1}
+          treeItem={treeNavigation.itemProps(`workspace:${group.key}`)}
         />
         {childRows.length > 0 && (
           <div role="group">
@@ -638,6 +669,8 @@ function SessionTree({
               drag={dragProps}
               home={home}
               useSessionAccess={useSessionAccess}
+              level={depth + 2}
+              treeItem={treeNavigation.itemProps(`session:${node.id}`)}
               t={t}
             />
           )
@@ -730,6 +763,10 @@ function FlatList({
   const currentId = panelActive
     ? undefined
     : currentRowSessionId(list)
+  const treeNavigation = useTreeNavigation({
+    items: rows.map(node => ({ key: `session:${node.id}`, level: 1 })),
+    fallbackKey: currentId === undefined ? undefined : `session:${currentId}`,
+  })
   const commitDrag = (activeDrag: DragState, over: NonNullable<DragState['over']>): void => {
     if (dropCommitted.current) return
     dropCommitted.current = true
@@ -768,6 +805,8 @@ function FlatList({
               useContextMenuOpener={useContextMenuOpener}
               onReveal={node.id === revealSessionId ? revealSession : undefined}
               useSessionAccess={useSessionAccess}
+              level={1}
+              treeItem={treeNavigation.itemProps(`session:${node.id}`)}
               drag={{
                 start: () => {
                   dropCommitted.current = false
@@ -868,6 +907,9 @@ function SearchResults({
   const currentId = panelActive
     ? undefined
     : currentRowSessionId(list)
+  const treeNavigation = useTreeNavigation({
+    items: results.items.map(result => ({ key: `search:${result.id}`, level: 1 })),
+  })
 
   return (
     <div className={clsx(css.treeBody, css.wide)}>
@@ -881,6 +923,7 @@ function SearchResults({
               onOpen={open}
               onUnarchive={onUnarchive}
               useSessionAccess={useSessionAccess}
+              treeItem={treeNavigation.itemProps(`search:${result.id}`)}
               t={t}
             />
           ))}

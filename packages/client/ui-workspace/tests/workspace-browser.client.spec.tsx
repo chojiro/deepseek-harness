@@ -792,6 +792,47 @@ describe('WorkspaceBrowser', () => {
     expect(screen.queryByText('alpha-s')).toBeNull()
   })
 
+  it('exposes explicit workspace levels and roving keyboard focus in the grouped tree', () => {
+    mount({
+      useSessions: hook(sessionState([
+        summary('alpha-s', 2),
+        summary('beta-s', 1),
+      ])),
+      useWorkspaces: hook(workspaceState([
+        workspace('alpha', ['alpha-s']),
+        workspace('beta', ['beta-s']),
+      ])),
+    })
+    const alpha = screen.getByText('alpha').closest<HTMLElement>('[role="treeitem"]')!
+    const beta = screen.getByText('beta').closest<HTMLElement>('[role="treeitem"]')!
+    expect(screen.getByRole('tree', { name: '会话' })).toBeTruthy()
+    expect([alpha.getAttribute('aria-level'), beta.getAttribute('aria-level')]).toEqual(['1', '1'])
+    expect(alpha.tabIndex).toBe(0)
+    expect(beta.tabIndex).toBe(-1)
+
+    alpha.focus()
+    fireEvent.keyDown(alpha, { key: 'ArrowRight' })
+    const alphaSession = screen.getByText('alpha-s').closest<HTMLElement>('[role="treeitem"]')!
+    expect(alpha.getAttribute('aria-expanded')).toBe('true')
+    expect(alphaSession.getAttribute('aria-level')).toBe('2')
+    expect(alphaSession.tabIndex).toBe(-1)
+    expect(screen.getAllByRole('treeitem').filter(row => row.tabIndex === 0)).toHaveLength(1)
+
+    fireEvent.keyDown(alpha, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(alphaSession)
+    fireEvent.keyDown(alphaSession, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(alpha)
+    alpha.focus()
+    fireEvent.keyDown(alpha, { key: 'ArrowLeft' })
+    expect(alpha.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(alpha)
+
+    beta.focus()
+    fireEvent.keyDown(beta, { key: 'Enter' })
+    expect(beta.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('beta-s')).toBeTruthy()
+  })
+
   it('a title double-click asks for the rename dialog with the row title', () => {
     const requestSessionRename = vi.fn()
     const open = vi.fn()
@@ -1548,6 +1589,25 @@ describe('WorkspaceBrowser', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('opens a focused search result with Enter', () => {
+    const open = vi.fn()
+    mount({
+      useSessions: hook(sessionState([
+        summary('needle-row', 2, { displayTitle: 'Needle row' }),
+        summary('other-row', 1, { displayTitle: 'Other row' }),
+      ])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['needle-row', 'other-row'])])),
+      open,
+    })
+    fireEvent.click(screen.getByRole('button', { name: '搜索会话' }))
+    fireEvent.change(screen.getByPlaceholderText('搜索会话名称'), { target: { value: 'needle' } })
+    const result = within(screen.getByRole('tree', { name: '搜索结果' })).getByRole('treeitem')
+    expect(result.tabIndex).toBe(0)
+    result.focus()
+    fireEvent.keyDown(result, { key: 'Enter' })
+    expect(open).toHaveBeenCalledWith(sid('needle-row'))
   })
 
   it('collapses an empty search on outside click but keeps a non-empty query expanded', () => {
