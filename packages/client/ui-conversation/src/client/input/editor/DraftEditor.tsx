@@ -54,6 +54,8 @@ export function DraftEditor({
           aria-labelledby={showPlaceholder && placeholderSessionId !== undefined ? placeholderId : undefined}
           aria-haspopup={workspaceTrigger ? 'menu' : undefined}
           aria-expanded={workspaceTrigger ? workspacePickerOpen : undefined}
+          role={workspaceTrigger ? 'button' : 'textbox'}
+          aria-multiline={workspaceTrigger ? undefined : true}
           tabIndex={workspaceTrigger ? 0 : undefined}
           onKeyDown={workspaceTrigger ? onWorkspaceKeyDown : undefined}
           style={hint === null ? undefined : { '--dsh-composer-hint': JSON.stringify(hint) } as CSSProperties}

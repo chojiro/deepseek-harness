@@ -514,7 +514,7 @@ describe('ConversationRoot resident composer', () => {
     const b = mount(sessionSnapshotOf(), undefined, undefined, {
       composerBlock: { reason: 'select a model first' },
     })
-    const box = b.view.getByRole('textbox')
+    const box = b.view.container.querySelector<HTMLDivElement>('[data-composer-input]')!
     // One disabled composer with the blocker's placeholder, never a second
     // tree: the DOM survives the block being raised and cleared.
     expect(box.getAttribute('aria-disabled')).toBe('true')
@@ -537,7 +537,7 @@ describe('ConversationRoot resident composer', () => {
       summaryBlank: true,
       composerBlock: { reason: 'select a model first' },
     })
-    const box = b.view.getByRole('textbox')
+    const box = b.view.container.querySelector<HTMLDivElement>('[data-composer-input]')!
     expect(box.getAttribute('aria-disabled')).not.toBe('true')
     expect(box.getAttribute('contenteditable')).not.toBe('true')
     expect(box.getAttribute('aria-haspopup')).toBe('menu')
@@ -657,7 +657,7 @@ describe('ConversationRoot resident composer', () => {
     expect(b.store.store.getSnapshot().draft).toEqual({ text: 'draft in hero', references: [] })
     // Picker: open through the chip; a pick switches to the other
     // workspace's blank session (draft carry is apply-layer wiring).
-    fireEvent.click(b.view.getByRole('button', { name: '选择工作区' }))
+    fireEvent.click(b.view.getByRole('button', { name: 'one，更改工作区' }))
     const owner = b.pickerOwner() as { open: boolean; onPick(id: WorkspaceId): void }
     expect(owner.open).toBe(true)
     act(() => { owner.onPick(wid('second')) })
@@ -962,7 +962,7 @@ describe('ConversationRoot resident composer', () => {
       ],
       selectWorkspace,
     )
-    fireEvent.click(b.view.getByRole('button', { name: '选择工作区' }))
+    fireEvent.click(b.view.getByRole('button', { name: 'one，更改工作区' }))
     const owner = b.pickerOwner() as { onPick(id: WorkspaceId): void }
     await act(async () => { owner.onPick(wid('second')); await Promise.resolve() })
     expect(selectWorkspace).toHaveBeenCalledWith(wid('second'), b.moveDraft)
@@ -972,7 +972,7 @@ describe('ConversationRoot resident composer', () => {
 
   it('blank session keeps the interactive picker chip (workspace switchable until the first message)', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
-    const chip = b.view.getByRole('button', { name: '选择工作区' })
+    const chip = b.view.getByRole('button', { name: 'one，更改工作区' })
     expect((chip as HTMLButtonElement).disabled).toBe(false)
     expect(b.slotCalls).toContain('conversation.hero.workspace')
     // The agent-preset chip sits in the same row, for the same reason: both
@@ -983,7 +983,7 @@ describe('ConversationRoot resident composer', () => {
 
   it('keeps the workspace control the element it is today while no mark is registered', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
-    const chip = b.view.getByRole('button', { name: '选择工作区' })
+    const chip = b.view.getByRole('button', { name: 'one，更改工作区' })
     expect(b.slotCalls).not.toContain('conversation.hero.workspace.mark')
     // The button's own attributes and its three children: nothing names or holds a mark.
     expect(chip.getAttributeNames().sort()).toEqual(['aria-expanded', 'aria-haspopup', 'aria-label', 'class', 'type'])
@@ -992,15 +992,31 @@ describe('ConversationRoot resident composer', () => {
     expect(chip.tabIndex).toBe(0)
   })
 
+  it('anchors the picker to whichever workspace trigger opened it', () => {
+    const b = mount(sessionSnapshotOf(), [{ ...workspace('one'), sessionIds: [] }], undefined, {
+      sessionId: undefined,
+    })
+    const heroChip = b.view.container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!
+    const trigger = b.view.container.querySelector<HTMLElement>('[data-composer-input]')!
+    const card = trigger.closest<HTMLElement>('[data-composer-card]')!
+    const anchor = () => (b.pickerOwner() as { anchorRef: { current: HTMLElement | null } }).anchorRef.current
+
+    expect(anchor()).toBe(heroChip)
+    fireEvent.click(trigger)
+    expect(anchor()).toBe(card)
+    fireEvent.click(heroChip)
+    expect(anchor()).toBe(heroChip)
+  })
+
   it('seats registered marks inside the workspace control before its folder, and starts its name with their text', () => {
     const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { workspaceMark: <span>Build machine</span> })
-    const chip = b.view.getByRole('button', { name: 'Build machine 选择工作区' })
+    const chip = b.view.getByRole('button', { name: 'Build machine one，更改工作区' })
     const marks = within(chip).getByTestId('view-conversation.hero.workspace.mark')
     // One control: the marks are content of the button, in a seat without a box, before the folder icon.
-    expect([...chip.children].map(child => child.tagName.toLowerCase())).toEqual(['span', 'svg', 'span', 'svg'])
+    expect([...chip.children].map(child => child.tagName.toLowerCase())).toEqual(['span', 'svg', 'span', 'svg', 'span'])
     expect(chip.firstElementChild).toBe(marks.parentElement)
-    expect(chip.getAttribute('aria-labelledby')).toBe(`${marks.parentElement!.id} ${chip.id}`)
-    expect(chip.getAttribute('aria-label')).toBe('选择工作区')
+    expect(chip.getAttribute('aria-labelledby')?.split(' ')[0]).toBe(marks.parentElement!.id)
+    expect(chip.getAttribute('aria-label')).toBe('one，更改工作区')
     expect(chip.querySelectorAll('button, [tabindex]')).toHaveLength(0)
     // A click anywhere in it, also on a mark, is the control's one action.
     fireEvent.click(within(chip).getByText('Build machine'))
@@ -1009,9 +1025,9 @@ describe('ConversationRoot resident composer', () => {
 
   it('keeps the workspace control\'s own name when the registered marks render nothing for this Session', () => {
     const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { workspaceMark: null })
-    const chip = b.view.getByRole('button', { name: '选择工作区' })
+    const chip = b.view.getByRole('button', { name: 'one，更改工作区' })
     expect(b.slotCalls).toContain('conversation.hero.workspace.mark')
-    expect(chip.textContent).toBe('one')
+    expect(within(chip).getByText('one')).toBeTruthy()
   })
 
   it('shows no mark on the placeholder control, and none while a picked workspace waits for its Session', async () => {
@@ -1034,11 +1050,11 @@ describe('ConversationRoot resident composer', () => {
       vi.fn<WorkspaceSelectedHandler>(async () => { await pending }),
       { workspaceMark: mark },
     )
-    expect(b.view.getByRole('button', { name: 'Build machine 选择工作区' })).toBeTruthy()
-    fireEvent.click(b.view.getByRole('button', { name: 'Build machine 选择工作区' }))
+    expect(b.view.getByRole('button', { name: 'Build machine one，更改工作区' })).toBeTruthy()
+    fireEvent.click(b.view.getByRole('button', { name: 'Build machine one，更改工作区' }))
     const owner = b.pickerOwner() as { onPick(id: WorkspaceId): void }
     await act(async () => { owner.onPick(wid('second')); await Promise.resolve() })
-    const chip = b.view.getByRole('button', { name: '选择工作区' })
+    const chip = b.view.getByRole('button', { name: 'second，更改工作区' })
     expect(chip.textContent).toBe('second')
     expect(within(chip).queryByText('Build machine')).toBeNull()
   })

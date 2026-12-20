@@ -50,14 +50,18 @@ export function WorkspaceChip({ buttonRef, label, renderSlot, marked = false, me
 }) {
   const id = useId()
   const markId = `${id}-mark`
+  const actionId = `${id}-action`
+  const action = label === undefined
+    ? t('hero.chooseWorkspace')
+    : t('hero.changeWorkspace', { name: label })
   return (
     <button
       ref={buttonRef}
       type="button"
       className={css.workspace}
-      aria-label={t('hero.chooseWorkspace')}
-      // The name reads the marks and then the button's own label; a list whose marks render nothing adds nothing.
-      {...marked ? { id, 'aria-labelledby': `${markId} ${id}` } : {}}
+      aria-label={action}
+      // The name reads the marks and then the workspace/action phrase.
+      {...marked ? { 'aria-labelledby': `${markId} ${actionId}` } : {}}
       aria-haspopup="menu"
       aria-expanded={menuOpen}
       onClick={onClick}
@@ -68,6 +72,7 @@ export function WorkspaceChip({ buttonRef, label, renderSlot, marked = false, me
         : <IconFolderOpenRegular className={css.folder} size={16} />}
       <span className={css.workspaceLabel}>{label ?? t('hero.chooseWorkspace')}</span>
       <IconChevronDownOutlineRegular className={css.chevron} size={12} />
+      {marked && <span id={actionId} className={css.visuallyHidden}>{action}</span>}
     </button>
   )
 }

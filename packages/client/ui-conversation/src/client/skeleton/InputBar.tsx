@@ -43,7 +43,7 @@ export const InputBar = memo(function InputBar({
   renderSlot, renderSlotChain, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
   useAccess, useMobile, useDocumentPortal,
   useProjection, sessionId, variant, occurrence, disabled: inert = false, blocked,
-  workspacePickerOpen = false, onRequestWorkspace,
+  workspacePickerOpen = false, onRequestWorkspace, workspaceAnchorRef,
   placeholder, accessory,
 }: InputBarProps) {
   const input = useInput(s => s)
@@ -144,6 +144,10 @@ export const InputBar = memo(function InputBar({
     return observeControlRow(row)
   }, [])
   const cardRef = useRef<HTMLDivElement | null>(null)
+  const setCard = useCallback((node: HTMLDivElement | null): void => {
+    cardRef.current = node
+    if (workspaceAnchorRef !== undefined) workspaceAnchorRef.current = node
+  }, [workspaceAnchorRef])
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
   const continuable = subagent?.address.mode === 'continuable'
@@ -450,7 +454,7 @@ export const InputBar = memo(function InputBar({
           pointerdown stops here so the Menu's outside-close cannot race the
           click's reopen (close-then-open flickers the chip's open echo). */}
       <div
-        ref={cardRef}
+        ref={setCard}
         tabIndex={-1}
         className={clsx(css.card, workspaceTrigger && css.cardWorkspaceTrigger)}
         data-composer-card

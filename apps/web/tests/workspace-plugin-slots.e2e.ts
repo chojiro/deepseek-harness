@@ -73,7 +73,7 @@ async function headerLayout(page: Page) {
  * @returns the control's ARIA attribute names, the tags of its children, and the declarations a mark changes.
  */
 async function controlElement(page: Page) {
-  return await page.locator('button[aria-label="Choose workspace"]').evaluate((control) => {
+  return await page.getByRole('button', { name: /change workspace$/ }).evaluate((control) => {
     const style = getComputedStyle(control)
     return {
       aria: control.getAttributeNames().filter(name => name.startsWith('aria-')).sort(),
@@ -125,7 +125,7 @@ describe('web e2e: lists another package fills around a workspace', () => {
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.getByRole('button', { name: 'Add workspace', exact: true }).waitFor({ timeout: 60_000 })
-    await page.getByRole('button', { name: 'Choose workspace', exact: true })
+    await page.getByRole('button', { name: 'Default workspace, change workspace', exact: true })
       .getByText('Default workspace', { exact: true }).waitFor({ timeout: 60_000 })
   })
   afterAll(async () => {
@@ -224,7 +224,8 @@ describe('web e2e: lists another package fills around a workspace', () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.fixtureWorkspaceAdded), SETTLE).toBe('true')
     await page.getByRole('treeitem').filter({ hasText: 'added-by-the-action' }).waitFor()
     // The fixture's mark starts the control's accessible name, so the control is found by its own label.
-    await page.locator('button[aria-label="Choose workspace"]').getByText('added-by-the-action', { exact: true }).waitFor()
+    await page.getByRole('button', { name: /change workspace$/ })
+      .getByText('added-by-the-action', { exact: true }).waitFor()
     expect(scaffold.ctx.workspaceRegistry.list().map(workspace => workspace.path)).toContain(directory)
 
     // A directory that does not exist fails in the header's folder-error dialog, which offers no retry for it.
@@ -295,9 +296,9 @@ describe('web e2e: lists another package fills around a workspace', () => {
   it('seats a registered mark inside the workspace control, where it gives way before the title', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-workspace-control-mark'))
     // No mark is registered: the control is the button with a folder, a title, and a chevron, sized by its title.
-    const control = page.getByRole('button', { name: 'Choose workspace', exact: true })
+    const control = page.getByRole('button', { name: 'Default workspace, change workspace', exact: true })
     await control.waitFor({ timeout: 30_000 })
-    const title = await control.locator(':scope > span').last().textContent()
+    const title = await control.locator(':scope > span').filter({ hasText: 'Default workspace' }).first().textContent()
     const plain = await controlElement(page)
     expect(plain).toEqual({
       aria: ['aria-expanded', 'aria-haspopup', 'aria-label'],
@@ -306,17 +307,20 @@ describe('web e2e: lists another package fills around a workspace', () => {
     })
 
     const unload = await loadFixture()
-    const marked = page.getByRole('button', { name: 'A fixture machine with a long name Choose workspace', exact: true })
+    const marked = page.getByRole('button', {
+      name: 'A fixture machine with a long name Default workspace, change workspace',
+      exact: true,
+    })
     await marked.waitFor({ timeout: 30_000 })
     // One control: the mark is content of the button, before its folder, and adds no tab stop. The control may
     // now give way below its title's width, and is not held to the width of a control without a mark.
     expect(await controlElement(page)).toEqual({
       aria: ['aria-expanded', 'aria-haspopup', 'aria-label', 'aria-labelledby'],
-      children: ['span', 'svg', 'span', 'svg'],
+      children: ['span', 'svg', 'span', 'svg', 'span'],
       minWidth: '0px', maxWidth: '100%', flexShrink: '1e+06',
     })
     expect(await marked.locator('button, [tabindex]').count()).toBe(0)
-    expect(await marked.locator(':scope > span').last().textContent()).toBe(title)
+    expect(await marked.locator(':scope > span').filter({ hasText: title! }).first().textContent()).toBe(title)
     // A click on the mark is the control's one action.
     await marked.locator('[data-fixture-workspace-mark]').click()
     await page.getByRole('menu').waitFor()

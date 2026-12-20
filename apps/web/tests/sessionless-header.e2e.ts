@@ -39,7 +39,7 @@ describe('navigation without a selected Session', () => {
       }
       const tripwire = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await page.getByRole('textbox', { name: 'Choose workspace', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Choose workspace', exact: true }).waitFor()
       const sessionHeader = page.locator('[data-slot="conversation.session.header"]')
       expect(await sessionHeader.count()).toBe(0)
       const header = page.locator('[data-slot="conversation.header"] > header')
@@ -68,6 +68,29 @@ describe('navigation without a selected Session', () => {
     } catch (error) {
       await saveFailureShot(page, `sessionless-header-${platform}`)
       throw error
+    } finally {
+      await page.close()
+    }
+  })
+
+  it('enters the single-workspace picker from the composer trigger with the keyboard', async () => {
+    await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd, 'Solo workspace')
+    const page = await newEnglishPage(browser)
+    try {
+      const tripwire = watchConsole(page)
+      await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+      const trigger = page.locator('[data-composer-input][role="button"]')
+      await trigger.waitFor()
+      await trigger.focus()
+      await page.keyboard.press('Enter')
+      expect(await trigger.getAttribute('aria-expanded')).toBe('true')
+      await page.keyboard.press('ArrowDown')
+      expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('menuitem')
+      await page.keyboard.press('Escape')
+      await page.getByRole('menu').waitFor({ state: 'detached' })
+      expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-composer-input'))).toBe(true)
+      expect(tripwire.pageErrors).toEqual([])
+      expect(tripwire.warnings).toEqual([])
     } finally {
       await page.close()
     }
