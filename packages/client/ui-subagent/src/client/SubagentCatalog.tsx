@@ -262,7 +262,7 @@ function CatalogRows({
   }, [toggleBranch])
   const activateEntry = useCallback((key: string): void => {
     const entry = catalog.entries.find(candidate => candidate.id === key)
-    if (entry === undefined) return
+    if (entry === undefined || entry.mode === 'external') return
     openChild({ parentSessionId, childSessionId: entry.id, mode: entry.mode })
     closeCatalog()
   }, [catalog.entries, closeCatalog, openChild, parentSessionId])
