@@ -8,13 +8,16 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Begin your reply with the plain sentence "Reading the workspace now." as text, and in that same message call the bash tool with the command "echo alpha". After the tool result, reply with the single word DONE and stop. {{clock}}
 - button "Copy"
 - status: Stopped
 - button "Stopped" [disabled] [expanded]
 - button "Analysis completed"
+- heading "Assistant message" [level=2]
 - paragraph: Reading the workspace now.
 - button "Ran commands"
+- heading "Assistant message" [level=2]
 - paragraph: partial
 - text: Stopped
 - button "Copy"

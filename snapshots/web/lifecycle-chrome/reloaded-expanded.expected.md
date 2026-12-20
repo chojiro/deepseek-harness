@@ -8,6 +8,7 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Reply with the single word LIGHTHOUSE and stop. {{clock}}
 - button "Copy"
 - status: Completed
@@ -17,6 +18,7 @@
 - button "Context injection skill-catalog"
 - button "Context injection time-context"
 - button "Think The user wants me to reply with a single word. Let me comply."
+- heading "Assistant message" [level=2]
 - paragraph: LIGHTHOUSE
 - button "Copy"
 - button "Good response"

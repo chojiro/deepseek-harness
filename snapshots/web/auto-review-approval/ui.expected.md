@@ -9,6 +9,7 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Clean up the stale build log. {{clock}}
 - button "Copy"
 - status: Completed
@@ -37,6 +38,7 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Clean up the stale build log. {{clock}}
 - button "Copy"
 - status: Completed

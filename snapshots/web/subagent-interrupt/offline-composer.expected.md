@@ -17,6 +17,7 @@
 - button "Context injection runtime-context"
 - button "Context injection skill-catalog"
 - button "Context injection time-context"
+- heading "Assistant message" [level=2]
 - paragraph: partial
 - status: Deep diving
 - text: Deep diving for {{duration}} ···

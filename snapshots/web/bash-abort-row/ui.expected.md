@@ -7,6 +7,7 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: "Run two shell commands: wait for cancellation, then write skipped.txt. {{clock}}"
 - button "Copy"
 - status: Stopped

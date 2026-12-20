@@ -8,11 +8,13 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
 - button "Copy"
 - status: Stopped
 - button "Stopped" [disabled] [expanded]
 - button "Injected context"
+- heading "Assistant message" [level=2]
 - paragraph: partial
 - text: Stopped
 - button "Copy"

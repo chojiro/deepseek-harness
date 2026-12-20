@@ -7,6 +7,7 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: "Assemble the link gallery: write the report and styles, inspect the sources, and summarize. {{clock}}"
 - button "Copy"
 - status: Completed
@@ -105,6 +106,7 @@
 - button "Tool call design_tokens_sync · design-platform.css" [expanded]
 - text: "IN { \"source\": \"design-platform.css\", \"dryRun\": false } OUT {\"synced\":true,\"tokens\":12}"
 - button "Inspect"
+- heading "Assistant message" [level=2]
 - heading "Link gallery" [level=2]
 - paragraph:
   - text: "Docs:"

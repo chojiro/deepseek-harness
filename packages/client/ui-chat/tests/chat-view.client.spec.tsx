@@ -5141,6 +5141,64 @@ describe('ChatView', () => {
       .map(element => element.closest<HTMLElement>('[data-chat-node-key]')?.dataset.chatNodeKey)
     expect(rows).toEqual(['fixture:steering:3'])
   })
+
+  it('adds headings for visible message roles in the grouped flow, not reasoning or tool rows', () => {
+    const builder = new ChatSnapshotBuilder()
+    const groups = new ConversationGroupStore<ProcessGroupData>()
+    const state = new ProcessState()
+    const snapshot = installGroupedSnapshot(builder, state, groups, chatSnapshotFixture({
+      nodes: [
+        userInTurn(1, 'question', 1),
+        {
+          ...assistant(2, 'Checking', 1, 1),
+          blocks: [
+            { kind: 'reasoning', text: 'Private analysis' },
+            { kind: 'text', text: 'Checking the file' },
+            { kind: 'tool-call', callId: 'call-1', name: 'read', argsRaw: '{}' },
+          ],
+        },
+        toolResult(3, 'call-1', 'read'),
+        assistant(4, 'Done', 1, 2),
+      ],
+      turnTimings: new Map([[1, { startTime: 0 }]]),
+      turnEnds: new Map([[1, 4]]),
+    }))
+    const h = makeHarness({ chat: snapshot })
+    h.setGrouped(groups)
+    h.setTranscriptView('verbose')
+    const view = render(<h.ChatView {...h.props} />)
+
+    expect(view.getByTestId('tool-seat-call-1')).toBeTruthy()
+    expect(view.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent)).toEqual([
+      h.props.t('message.heading.user'),
+      h.props.t('message.heading.assistant'),
+      h.props.t('message.heading.assistant'),
+    ])
+  })
+
+  it('keeps the reply heading mounted while a grouped streamed reply grows', () => {
+    const builder = new ChatSnapshotBuilder()
+    const groups = new ConversationGroupStore<ProcessGroupData>()
+    const state = new ProcessState()
+    const project = (text: string) => installGroupedSnapshot(builder, state, groups, chatSnapshotFixture({
+      nodes: [userInTurn(1, 'question', 1)],
+      partial: { turn: 1, step: 1, blocks: [{ kind: 'text', text }] },
+      turnTimings: new Map([[1, { startTime: 0 }]]),
+    }))
+    const h = makeHarness({ chat: project('The') }, { running: true })
+    h.setGrouped(groups)
+    const view = render(<h.ChatView {...h.props} />)
+    const heading = view.getByRole('heading', { level: 2, name: h.props.t('message.heading.assistant') })
+
+    act(() => { h.set({ chat: project('The answer') }) })
+    expect(view.getByRole('heading', { level: 2, name: h.props.t('message.heading.assistant') })).toBe(heading)
+    act(() => { h.set({ chat: project('The answer continues') }) })
+    expect(view.getByRole('heading', { level: 2, name: h.props.t('message.heading.assistant') })).toBe(heading)
+    expect(view.getAllByRole('heading', { level: 2 }).map(element => element.textContent)).toEqual([
+      h.props.t('message.heading.user'),
+      h.props.t('message.heading.assistant'),
+    ])
+  })
 })
 
 const fileDrag = { prepare: vi.fn(async () => ({ start: () => true, release: () => {} })), reportFailure: vi.fn() }

@@ -6,8 +6,10 @@ import { JsonBlock, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/c
 import type { MarkdownFileMentions, MarkdownPathImages } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatNodeOwnerProps, ChatViewSlotProps, UseDisclosure, UsePresentation, UseGroupAction } from '../contract/slots.ts'
 import type { AssistantBlock } from '../contract/snapshot.ts'
+import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import { markdownLabels } from '../markdown-labels.ts'
 import { ReasoningRow } from './ReasoningRow.tsx'
+import a11yCss from './accessibility.module.css'
 import css from './AssistantMarkdown.module.css'
 
 /**
@@ -68,6 +70,10 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
   }, [])
   const truncatedLabel = useCallback((total: number) => t('json.truncated', { total }), [t])
   const last = blocks.length - 1
+  // Reasoning is process content and tool calls have their own rows; only the
+  // user-facing reply part gets a message heading. Its label stays constant
+  // while streamed text changes.
+  const showHeading = groupPart !== 'reasoning' && hasAssistantReplyContent(blocks)
   // Tool-call heads render as tool rows in the chat view's grouping pass, so
   // a node that is only those heads (or empty) would paint an empty root
   // between tool groups — skip the shell unless something visible remains.
@@ -148,6 +154,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
   }
   return (
     <div className={css.root} data-streaming={streaming || undefined}>
+      {showHeading && <h2 className={a11yCss.visuallyHidden}>{t('message.heading.assistant')}</h2>}
       <div className={css.body}>
         {rendered}
         {interrupted && (groupPart === undefined || groupPart === 'response'

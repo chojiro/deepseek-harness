@@ -8,11 +8,13 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
 - button "Copy"
 - button "Context injection runtime-context"
 - button "Context injection skill-catalog"
 - button "Context injection time-context"
+- heading "Assistant message" [level=2]
 - paragraph: partial
 - status: Deep diving
 - text: Deep diving for {{duration}} ···

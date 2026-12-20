@@ -8,6 +8,7 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Use web_search once with queries ["DeepSeek Harness snapshot search","DeepSeek Harness multi-query search"]. Then reply exactly SEARCH_DONE and stop. {{clock}}
 - button "Copy"
 - status: Completed
@@ -17,6 +18,7 @@
 - button "Context injection skill-catalog"
 - button "Context injection time-context"
 - button "Search DeepSeek Harness snapshot search, DeepSeek Harness multi-query search"
+- heading "Assistant message" [level=2]
 - paragraph: SEARCH_DONE
 - button "Copy"
 - button "Good response"

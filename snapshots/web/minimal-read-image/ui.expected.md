@@ -8,6 +8,7 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Use read_image to inspect red.png. Then reply exactly MINIMAL_IMAGE_OK and stop. {{clock}}
 - button "Copy"
 - status: Completed
@@ -21,6 +22,7 @@
   - img "red.png"
 - text: {{cwd}}/red.png 1x1px, 69 bytes
 - button "Inspect"
+- heading "Assistant message" [level=2]
 - paragraph: MINIMAL_IMAGE_OK
 - button "Copy"
 - button "Good response"

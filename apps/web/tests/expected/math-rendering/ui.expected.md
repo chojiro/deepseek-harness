@@ -7,10 +7,12 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Render this mathematical proof. {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}" [disabled]
+- heading "Assistant message" [level=2]
 - heading "Math rendering" [level=2]
 - paragraph:
   - text: Inline dollar

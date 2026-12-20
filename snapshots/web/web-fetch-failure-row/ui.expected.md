@@ -7,6 +7,7 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Use the web_fetch tool exactly once to fetch http://public.test:43117/menu.html, then reply with exactly DONE. Do not describe the content. 7/26 {{clock}}
 - button "Copy"
 - status: Completed
@@ -19,6 +20,7 @@
 - text: "OUT Error: web fetch failed: the connection was interrupted (UND_ERR_SOCKET): other side closed"
 - button "Inspect"
 - button "Think The user asked me to fetch the URL, then reply with exactly \"DONE\". I've fetched it. Now I just reply with \"DONE\"."
+- heading "Assistant message" [level=2]
 - paragraph: DONE
 - button "Copy"
 - button "Good response"

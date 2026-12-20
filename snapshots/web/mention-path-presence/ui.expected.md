@@ -7,12 +7,14 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: "@ceshi @随便写点文字"
 - button "LICENSE"
 - text: docs mail@host {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}"
+- heading "Assistant message" [level=2]
 - paragraph: Reference display checked.
 - button "Copy"
 - button "Good response"
