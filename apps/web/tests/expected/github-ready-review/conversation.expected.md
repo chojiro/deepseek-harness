@@ -23,6 +23,7 @@
   - time: {{clock}}
 - status: Completed
 - button "Completed in {{duration}}"
+- heading "Assistant message" [level=2]
 - paragraph: "Review complete: no actionable findings."
 - button "Copy"
 - button "Good response"

@@ -11,31 +11,39 @@
   - button "Jump to turn 1"
   - button "Jump to turn 2"
   - button "Jump to turn 3"
+- heading "User message" [level=2]
 - text: "Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop. {{clock}}"
 - button "Copy"
 - tooltip "Copy"
 - status: Stopped
 - button "Stopped" [disabled] [expanded]
 - button "Analysis completed"
+- heading "Assistant message" [level=2]
 - paragraph: I will read both files before answering.
 - button "Read files"
 - button "Copy"
 - button "Good response"
 - button "Bad response"
 - button "Branch into a new conversation" [disabled]
-- text: Available only on the last message of a completed turn {{clock}} Now give the final answer. {{clock}}
+- text: Available only on the last message of a completed turn {{clock}}
+- heading "User message" [level=2]
+- text: Now give the final answer. {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}" [disabled]
+- heading "Assistant message" [level=2]
 - paragraph: DONE
 - button "Copy"
 - button "Good response"
 - button "Bad response"
 - button "Branch into a new conversation"
-- text: {{clock}} Keep this later input in the original conversation. {{clock}}
+- text: {{clock}}
+- heading "User message" [level=2]
+- text: Keep this later input in the original conversation. {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}" [disabled]
+- heading "Assistant message" [level=2]
 - paragraph: ORIGINAL ONLY
 - button "Copy"
 - button "Good response"

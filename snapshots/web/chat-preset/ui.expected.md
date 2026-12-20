@@ -8,10 +8,12 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Reply exactly CHAT_PRESET_REQUEST_OK and stop. {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}"
+- heading "Assistant message" [level=2]
 - paragraph: CHAT_PRESET_REQUEST_OK
 - button "Copy"
 - button "Good response"

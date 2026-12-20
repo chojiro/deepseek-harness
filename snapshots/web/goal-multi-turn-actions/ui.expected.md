@@ -18,6 +18,7 @@
   - time: {{clock}}
 - status: Completed
 - button "Completed in {{duration}}"
+- heading "Assistant message" [level=2]
 - paragraph:
   - strong: Turn 1 / 2
   - text: — 随机选中的包：
@@ -42,6 +43,7 @@
   - time: {{clock}}
 - status: Completed
 - button "Completed in {{duration}}"
+- heading "Assistant message" [level=2]
 - paragraph:
   - strong: Turn 2 / 2
   - text: — 随机选中的包：
@@ -61,7 +63,9 @@
   - text: ，turn 2：
   - code: token-meter
   - text: ）。这一轮到此结束。
+- heading "Assistant message" [level=2]
 - paragraph: 两个 turn 均已完成，目标达成，标记 goal 为完成。
+- heading "Assistant message" [level=2]
 - paragraph: 两个 turn 都完成了 ✅
 - paragraph:
   - strong: 总结：

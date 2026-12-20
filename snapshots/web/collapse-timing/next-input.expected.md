@@ -1,3 +1,4 @@
+- heading "User message" [level=2]
 - text: "Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop. {{clock}}"
 - button "Copy"
 - status: Completed
@@ -10,6 +11,7 @@
   - text: Read
   - button "b.txt"
 - button "Think Both files have been read. a.txt contains \"alpha\" and b.txt contains \"beta\". I'll now reply with DONE as instructed."
+- heading "Assistant message" [level=2]
 - paragraph: DONE
 - button "Copy"
 - button "Good response"

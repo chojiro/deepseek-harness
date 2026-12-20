@@ -7,10 +7,12 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - button "More conversation views"
+- heading "User message" [level=2]
 - text: Render adjacent CJK strong emphasis. {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}" [disabled]
+- heading "Assistant message" [level=2]
 - heading "CJK strong emphasis" [level=2]
 - paragraph:
   - strong: 注意：
