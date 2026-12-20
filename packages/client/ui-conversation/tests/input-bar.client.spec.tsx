@@ -506,6 +506,7 @@ describe('composer placeholder visibility', () => {
       state: 'Workspace picker',
       options: { inert: true, onRequestWorkspace: () => {}, placeholder: zh['placeholder.workspace'] },
       text: zh['placeholder.workspace'], name: zh['hero.chooseWorkspace'],
+      role: 'button',
     },
     {
       state: 'composer block',
@@ -514,10 +515,10 @@ describe('composer placeholder visibility', () => {
     },
     { state: 'unavailable Session', options: { disabled: true }, text: zh['placeholder.unavailable'] },
     { state: 'queued messages', options: { running: true, queue: [row('pending')] }, text: zh['placeholder.steerQueue'] },
-  ])('keeps the $state guidance when a plugin supplies a hint', ({ options, text, name }) => {
+  ])('keeps the $state guidance when a plugin supplies a hint', ({ options, text, name, role = 'textbox' }) => {
     const { view, textarea } = bench({ ...options, renderSlotChain: reviewHint })
     expect(view.container.querySelector('[data-composer-placeholder]')?.textContent).toBe(text)
-    expect(view.getByRole('textbox', { name: name ?? text })).toBe(textarea)
+    expect(view.getByRole(role, { name: name ?? text })).toBe(textarea)
   })
 
   it.each([' ', '   ', '\t', '\n'])('hides for whitespace %j and returns after deletion', async (draft) => {
@@ -1829,7 +1830,7 @@ describe('running and lock semantics', () => {
     expect(custom.placeholder).toBe('Custom placeholder')
   })
 
-  it('the inert textarea opens the Workspace picker by pointer or keyboard', () => {
+  it('the inert picker trigger opens the Workspace picker by pointer or keyboard', () => {
     const onRequestWorkspace = vi.fn()
     const { view, textarea } = bench({
       inert: true,
@@ -1839,6 +1840,8 @@ describe('running and lock semantics', () => {
     })
     expect(textarea.getAttribute('aria-disabled')).not.toBe('true')
     expect(editableOf(textarea)).toBe(false)
+    expect(textarea.getAttribute('role')).toBe('button')
+    expect(textarea.getAttribute('aria-multiline')).toBeNull()
     expect(textarea.getAttribute('aria-haspopup')).toBe('menu')
     expect(textarea.getAttribute('aria-expanded')).toBe('false')
     expect((view.getByLabelText('添加文件或调用指令') as HTMLButtonElement).disabled).toBe(true)

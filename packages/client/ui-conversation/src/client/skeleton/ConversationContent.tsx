@@ -40,8 +40,10 @@ export function ConversationContent(props: ConversationContentProps) {
   const marked = useWorkspaceMark(registered => registered)
 
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerTrigger, setPickerTrigger] = useState<'hero' | 'composer'>('hero')
   const [pendingWorkspaceId, setPendingWorkspaceId] = useState<WorkspaceId | undefined>()
   const pickerAnchor = useRef<HTMLButtonElement>(null)
+  const composerAnchor = useRef<HTMLElement>(null)
 
   // Publishes the two live measurements floating View chrome reads off the
   // scroll body: the seat's height as --dsh-composer-height, so controls clear
@@ -132,7 +134,10 @@ export function ConversationContent(props: ConversationContentProps) {
     ? undefined
     : workspaceDisplayTitle(storedChipTitle, t('workspace.defaultName'))
 
-  const toggleWorkspacePicker = useCallback((): void => { setPickerOpen(open => !open) }, [])
+  const toggleWorkspacePicker = useCallback((): void => {
+    setPickerTrigger('hero')
+    setPickerOpen(open => !open)
+  }, [])
   const heroWorkspaceRow = (
     <div className={css.heroWorkspaceRow}>
       <WorkspaceChip
@@ -148,7 +153,7 @@ export function ConversationContent(props: ConversationContentProps) {
       />
       {renderSlot('conversation.hero.workspace', {
         open: pickerOpen,
-        anchorRef: pickerAnchor,
+        anchorRef: pickerTrigger === 'composer' ? composerAnchor : pickerAnchor,
         selectedId: pendingWorkspaceId ?? sessionWorkspace?.workspaceId,
         onPick: (workspaceId) => {
           setPickerOpen(false)
@@ -182,7 +187,11 @@ export function ConversationContent(props: ConversationContentProps) {
         disabled: true,
         placeholder: t('placeholder.workspace'),
         workspacePickerOpen: pickerOpen,
-        onRequestWorkspace: () => { setPickerOpen(true) },
+        workspaceAnchorRef: composerAnchor,
+        onRequestWorkspace: () => {
+          setPickerTrigger('composer')
+          setPickerOpen(true)
+        },
       }
       : blocked
         // `blocked`, not `disabled`: the bar refuses input either way, but a

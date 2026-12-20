@@ -131,7 +131,7 @@ async function unmarkedFit(page: Page): Promise<void> {
     await page.setViewportSize({ width, height: size.height })
     await expect.poll(async () => ({
       width,
-      ...await page.locator('button[aria-label="Choose workspace"]').evaluate((control, limit) => {
+      ...await page.getByRole('button', { name: /change workspace$/ }).first().evaluate((control, limit) => {
         const row = control.parentElement!
         const style = getComputedStyle(row)
         const room = row.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
@@ -387,10 +387,13 @@ describe('web e2e: workspaces of folders on execution hosts, alongside the adapt
     expect(scaffold.ctx.workingDirectory.host(owner.session)).toEqual({ id: 'build', cwd: workspace })
     // The workspace control above the composer marks the host before the workspace's title, in one button whose name
     // starts with a statement of the host. Nothing of the bundle stands beside the workspace and preset controls.
-    const control = page.getByRole('button', { name: `Runs on ${EXEC_HOST} Choose workspace`, exact: true })
+    const control = page.getByRole('button', {
+      name: `Runs on ${EXEC_HOST} workspace, change workspace`,
+      exact: true,
+    })
     await control.waitFor({ timeout: 15_000 })
     expect(await control.locator('[data-exec-host-mark] > [aria-hidden="true"]').textContent()).toBe(EXEC_HOST)
-    expect(await control.locator(':scope > span').last().textContent()).toBe('workspace')
+    expect(await control.locator(':scope > span').filter({ hasText: 'workspace' }).first().textContent()).toBe('workspace')
     expect(await control.locator('button, [tabindex]').count()).toBe(0)
     const supplier = await control.locator('[data-slot="conversation.hero.workspace.mark"] > [data-slot-item]').getAttribute('data-plugin')
     expect(supplier).toBe('@deepseek-ai/dsh-client-ui-exec-host')

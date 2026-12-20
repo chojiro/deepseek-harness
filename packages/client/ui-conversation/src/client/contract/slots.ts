@@ -633,6 +633,8 @@ export interface ComposerBarOwnerProps {
   workspacePickerOpen?: boolean
   /** Open the Workspace picker from the inert composer surface. */
   onRequestWorkspace?: () => void
+  /** Receives the inert composer surface so the picker anchors to the control that opened it. */
+  workspaceAnchorRef?: RefObject<HTMLElement | null>
   placeholder?: string
   /** Optional content rendered above the composer surface. */
   accessory?: ReactNode
