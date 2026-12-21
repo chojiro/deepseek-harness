@@ -17,6 +17,8 @@ const identity = z.object({
 })
 const sessionDecision = z.object({
   identity, decision: z.enum(['allow', 'deny', 'ask']), revision: z.number().int().nonnegative(),
+  /** Allow created by the session-wide shortcut; revoking the session-wide grant withdraws it. */
+  viaSessionWide: z.literal(true).optional(),
 })
 const application = z.object({
   attributes: ApplicationAttributes.optional(),
@@ -27,6 +29,7 @@ const state = z.object({
   migrated: z.boolean(),
   firstUseDismissed: z.boolean().optional(),
   applications: z.record(z.string().regex(/^[a-f0-9]{64}$/), application),
+  sessionAllows: z.record(z.string(), z.literal(true)).optional(),
 }).superRefine((value, context) => {
   for (const [id, app] of Object.entries(value.applications)) {
     if ((app.always !== undefined && app.always.id !== id)

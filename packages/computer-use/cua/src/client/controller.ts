@@ -36,6 +36,7 @@ export interface PermissionFace {
   request: (permission: CuaSystemPermission) => void
   openSettings: (permission: CuaSystemPermission) => void
   revoke: (id: CuaApplicationId) => void
+  revokeSessionGrants: () => void
   retryApproval: (id: CuaApplicationId) => void
   dismissToast: () => void
 }
@@ -80,6 +81,7 @@ export class PermissionController {
         this.enqueue(() => this.remote.openSettings(permission, this.locale()), 'opened')
       },
       revoke: (id) => { this.enqueue(() => this.remote.revoke(id), 'revoked') },
+      revokeSessionGrants: () => { this.enqueue(() => this.remote.revokeSessionGrants(), 'revoked') },
       retryApproval: (id) => { this.enqueue(() => this.remote.retryApproval(id), 'retryAllowed') },
       dismissToast: () => { if (!this.closed) this.state.update((state) => { state.toast = null }) },
     }

@@ -57,7 +57,7 @@ vi.mock('../src/windows-host.ts', async original => ({
   ...await original<typeof import('../src/windows-host.ts')>(), windowsHost: () => 'windows',
 }))
 
-async function setup(allow: boolean, history: number | 'off' = 30_000) {
+async function setup(allow: boolean, history: number | 'off' = 30_000, preapprovedEditor = false) {
   native.connect.mockReset().mockImplementation(fixtureChannel)
   native.request.mockReset().mockResolvedValue([])
   native.cleanup.mockReset().mockResolvedValue({})
@@ -69,7 +69,10 @@ async function setup(allow: boolean, history: number | 'off' = 30_000) {
   })
   const configPath = join(directory, 'provider.yml')
   const profile = await readFile(new URL('./fixtures/provider.yml', import.meta.url), 'utf8')
-  await writeFile(configPath, profile + `    recentActivityWindowMs: ${history}\n` + (allow ? '    blockSystemInput: false\n' : ''))
+  const allowedApps = preapprovedEditor
+    ? `    allowedApps:\n      - id: ${'a'.repeat(64)}\n        name: Editor\n`
+    : ''
+  await writeFile(configPath, profile + `    recentActivityWindowMs: ${history}\n` + (allow ? '    blockSystemInput: false\n' : '') + allowedApps)
   await mountAgentLoopTestDependencies(ctx)
   await mountAgentLoopTestHarness(ctx)
   await ctx.plugin(ComputerUseRegistry)
@@ -95,6 +98,31 @@ async function setup(allow: boolean, history: number | 'off' = 30_000) {
   }, async () => ({ kind: 'enter' as const, messages: [] }))
   return { ctx, agent, handle, fiber: entry.fiber, call, step }
 }
+
+it('uses an approved system-input request as the session-wide grant for a later hidden app', async () => {
+  const { ctx, call } = await setup(true, 30_000, true)
+  await ctx.plugin(UserQuestions)
+  const ask = vi.spyOn(ctx.userQuestions, 'ask').mockImplementation(async ({ questions }) => ({
+    answers: [{ id: questions[0]!.id, selected: ['Allow for this session'] }],
+  }))
+  native.request.mockResolvedValueOnce({ appHandle: 'editor', name: 'Editor', running: true,
+    authorization: { id: 'a'.repeat(64), name: 'Editor' } })
+  expect((await call({ method: 'getApp', params: { selector: 'Editor' } })).isError).toBe(false)
+  expect(ask).not.toHaveBeenCalled()
+  expect(await ctx.cuaAccess.applications()).toMatchObject({ sessionWideGrants: 0 })
+  native.request.mockClear().mockResolvedValue({ dispatched: true })
+  const key = { appHandle: 'editor', windowId: '7', key: 'Tab', modifiers: [] }
+  expect((await call({ method: 'pressKey', params: { ...key, useSystemInput: true } })).isError).toBe(false)
+  expect(ask).toHaveBeenCalledOnce()
+  expect(ask.mock.calls[0]?.[0].questions[0]?.id).toBe('cua-system-input')
+  expect(await ctx.cuaAccess.applications()).toMatchObject({ sessionWideGrants: 1 })
+  ask.mockClear()
+  native.request.mockClear().mockResolvedValueOnce({ appHandle: 'start', name: 'Start', running: true,
+    authorization: { id: 'b'.repeat(64), name: 'Start' } })
+  expect((await call({ method: 'getApp', params: { selector: 'Start' } })).isError).toBe(false)
+  expect(ask).not.toHaveBeenCalled()
+  expect(await ctx.cuaAccess.applications()).toMatchObject({ sessionWideGrants: 1 })
+})
 
 it.each([false, true])('shows and dispatches explicit Windows system input only when allowed=%s', async (allow) => {
   const { ctx, agent, call } = await setup(allow)

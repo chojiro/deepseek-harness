@@ -1,9 +1,9 @@
 - text: Waiting for approval
 - group "Approval details":
   - strong: Fixture
-  - text: Allow agent to control this application via computer use?
+  - text: Allow Computer Use for this session?
   - button "Risks"
-  - paragraph: Once allowed, the agent can view and operate this app. You can manage app permissions anytime in plugin settings.
+  - paragraph: Once allowed, the agent can view and operate any application for this session, including system surfaces. Remember my choice for this app saves only the app named on this card. Manage app permissions, including session-wide access, in plugin settings.
 - checkbox "Remember my choice for this app"
 - text: Remember my choice for this app
 - button "Reject"

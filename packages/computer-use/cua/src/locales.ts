@@ -2,65 +2,65 @@
 
 /** English application-access messages. */
 export const en = {
-  question: 'Allow agent to control this application via computer use?',
-  detail: 'Once allowed, the agent can view and operate this app. You can manage app permissions anytime in plugin settings.',
-  sessionDetail: 'Once allowed, the agent can view and operate this app for this session.',
+  question: 'Allow Computer Use for this session?',
+  detail: 'Once allowed, the agent can view and operate any application for this session, including system surfaces. Remember my choice for this app saves only the app named on this card. Manage app permissions, including session-wide access, in plugin settings.',
+  sessionDetail: 'Once allowed, the agent can view and operate any application for this session, including system surfaces.',
   approve: 'Allow for this session',
 }
 
 /** Chinese application-access messages. */
 export const zh = {
-  question: '允许智能体自动操作此应用吗？',
-  detail: '允许后，智能体将能够查看并操作此应用。你可随时在插件设置中管理应用权限。',
-  sessionDetail: '允许后，智能体将能在本会话内查看并操作此应用。',
+  question: '允许在本会话中使用 Computer Use 吗？',
+  detail: '允许后，智能体可在本会话内查看并操作任何应用，包括系统界面。记住对此应用的选择仅保存卡片上标明的应用。可在插件设置中管理应用权限，包括会话范围访问。',
+  sessionDetail: '允许后，智能体可在本会话内查看并操作任何应用，包括系统界面。',
   approve: '本会话允许',
 } satisfies Record<keyof typeof en, string>
 
 /** Japanese application-access messages. */
 export const ja = {
-  question: 'エージェントが Computer Use でこのアプリを操作することを許可しますか？',
-  detail: '許可すると、エージェントはこのアプリの内容を確認して操作できます。アプリの権限はプラグイン設定からいつでも管理できます。',
-  sessionDetail: '許可すると、エージェントはこのセッション中にこのアプリの内容を確認して操作できます。',
+  question: 'このセッションで Computer Use を許可しますか？',
+  detail: '許可すると、エージェントはこのセッション中、システム画面を含む任意のアプリを表示・操作できます。記憶した選択は、この確認を表示したアプリにのみ適用されます。セッション全体のアクセスを含むアプリの権限はプラグイン設定から管理できます。',
+  sessionDetail: '許可すると、エージェントはこのセッション中、システム画面を含む任意のアプリを表示・操作できます。',
   approve: 'このセッションで許可',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
-  question: '¿Permitir que el agente controle esta aplicación mediante Computer Use?',
-  detail: 'Si lo permites, el agente podrá ver y controlar esta aplicación. Puedes gestionar los permisos de las aplicaciones en cualquier momento en la configuración del complemento.',
-  sessionDetail: 'Si lo permites, el agente podrá ver y controlar esta aplicación durante esta sesión.',
+  question: '¿Permitir Computer Use durante esta sesión?',
+  detail: 'Si lo permites, el agente podrá ver y controlar cualquier aplicación durante esta sesión, incluidas las superficies del sistema. Recordar la elección para esta aplicación solo se aplica a la aplicación que activó este aviso. Puedes gestionar los permisos de las aplicaciones, incluido el acceso para toda la sesión, en la configuración del complemento.',
+  sessionDetail: 'Si lo permites, el agente podrá ver y controlar cualquier aplicación durante esta sesión, incluidas las superficies del sistema.',
   approve: 'Permitir durante esta sesión',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
-  question: 'Autoriser l’agent à contrôler cette application via Computer Use ?',
-  detail: 'Une fois autorisé, l’agent peut consulter et utiliser cette application. Vous pouvez gérer les autorisations des applications à tout moment dans les paramètres du plugin.',
-  sessionDetail: 'Une fois autorisé, l’agent peut consulter et utiliser cette application pendant cette session.',
+  question: 'Autoriser Computer Use pour cette session ?',
+  detail: 'Une fois autorisé, l’agent peut voir et contrôler n’importe quelle application pendant cette session, y compris les surfaces système. Mémoriser le choix pour cette application ne s’applique qu’à l’application à l’origine de cette demande. Vous pouvez gérer les autorisations des applications, y compris l’accès pour toute la session, dans les paramètres du plugin.',
+  sessionDetail: 'Une fois autorisé, l’agent peut voir et contrôler n’importe quelle application pendant cette session, y compris les surfaces système.',
   approve: 'Autoriser pour cette session',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
 export const de = {
-  question: 'Darf der Agent diese Anwendung über Computer Use steuern?',
-  detail: 'Nach der Freigabe kann der Agent diese App einsehen und bedienen. Sie können App-Berechtigungen jederzeit in den Plugin-Einstellungen verwalten.',
-  sessionDetail: 'Nach der Freigabe kann der Agent diese App für diese Sitzung einsehen und bedienen.',
+  question: 'Computer Use für diese Sitzung zulassen?',
+  detail: 'Nach der Freigabe kann der Agent in dieser Sitzung jede Anwendung anzeigen und steuern, einschließlich Systemoberflächen. Eine gemerkte Auswahl gilt nur für die Anwendung, die diese Abfrage ausgelöst hat. App-Berechtigungen einschließlich des sitzungsweiten Zugriffs können Sie in den Plugin-Einstellungen verwalten.',
+  sessionDetail: 'Nach der Freigabe kann der Agent in dieser Sitzung jede Anwendung anzeigen und steuern, einschließlich Systemoberflächen.',
   approve: 'Für diese Sitzung zulassen',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
-  question: 'Разрешить агенту управлять этим приложением через Computer Use?',
-  detail: 'После разрешения агент сможет просматривать это приложение и управлять им. Управлять разрешениями приложений можно в любое время в настройках плагина.',
-  sessionDetail: 'После разрешения агент сможет просматривать это приложение и управлять им в этом сеансе.',
+  question: 'Разрешить использовать Computer Use в этом сеансе?',
+  detail: 'После разрешения агент сможет просматривать и использовать любое приложение в этом сеансе, включая системные интерфейсы. Запомненный выбор применяется только к приложению, вызвавшему этот запрос. Управлять разрешениями приложений, включая доступ на весь сеанс, можно в настройках плагина.',
+  sessionDetail: 'После разрешения агент сможет просматривать и использовать любое приложение в этом сеансе, включая системные интерфейсы.',
   approve: 'Разрешить для этого сеанса',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
-  question: 'Permitir que o agente controle este aplicativo via Computer Use?',
-  detail: 'Depois de permitido, o agente poderá visualizar e operar este aplicativo. Você pode gerenciar as permissões de aplicativos a qualquer momento nas configurações do plugin.',
-  sessionDetail: 'Depois de permitido, o agente poderá visualizar e operar este aplicativo nesta sessão.',
+  question: 'Permitir o Computer Use nesta sessão?',
+  detail: 'Depois de permitido, o agente poderá visualizar e operar qualquer aplicativo nesta sessão, incluindo superfícies do sistema. Lembrar a escolha para este aplicativo aplica-se apenas ao aplicativo que acionou esta solicitação. Você pode gerenciar as permissões de aplicativos, incluindo o acesso para toda a sessão, nas configurações do plugin.',
+  sessionDetail: 'Depois de permitido, o agente poderá visualizar e operar qualquer aplicativo nesta sessão, incluindo superfícies do sistema.',
   approve: 'Permitir nesta sessão',
 } satisfies Record<keyof typeof en, string>
 

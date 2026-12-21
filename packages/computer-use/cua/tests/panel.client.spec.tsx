@@ -40,7 +40,7 @@ function fixture() {
     setPreviewBlocked: vi.fn(async (_blocked: boolean) => true),
     setAnimationsBlocked: vi.fn(async (_blocked: boolean) => true),
     refresh, request: vi.fn(), openSettings: vi.fn(), revoke: vi.fn(),
-    retryApproval: vi.fn(), dismissToast: vi.fn(),
+    revokeSessionGrants: vi.fn(), retryApproval: vi.fn(), dismissToast: vi.fn(),
   } satisfies PermissionPanelProps
   return { state, props, input,
     publish(patch: Partial<PermissionView>) { act(() => { state.set({ ...state.getSnapshot(), ...patch }) }) },
@@ -208,6 +208,20 @@ it('shows query failures as unknown while retaining previously displayed apps', 
   f.publish(observe(value))
   expect(screen.getByText(en.noApps)).toBeTruthy()
   expect(screen.queryByRole('button', { name: en.revoke })).toBeNull()
+})
+
+it('shows and revokes active session-wide grants separately from saved app rules', () => {
+  const f = fixture(), t = makeTranslate(en)
+  render(<PermissionPanel {...f.props} />)
+  f.publish(observe({ ...value, sessionWideGrants: 2 }))
+  const grant = screen.getByRole('region', { name: en.sessionWideApps })
+  expect(within(grant).getByText(t('sessionWideAppsBody', { count: 2 }))).toBeTruthy()
+  expect(screen.queryByText(en.noApps)).toBeNull()
+  fireEvent.click(within(grant).getByRole('button', { name: en.revokeSessionWide }))
+  expect(f.props.revokeSessionGrants).toHaveBeenCalledOnce()
+  f.publish(observe({ ...value, sessionWideGrants: 0 }))
+  expect(screen.queryByRole('region', { name: en.sessionWideApps })).toBeNull()
+  expect(screen.getByText(en.noApps)).toBeTruthy()
 })
 
 it.each([en, zh])('waits for platform identification before offering system permission actions', (dictionary) => {

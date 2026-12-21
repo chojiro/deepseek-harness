@@ -85,7 +85,7 @@ claude mcp add-json dsh_cua '{"type":"stdio","command":"/absolute/path/to/dsh","
     helperPath: 'C:\absolute\path\to\dsh-cua-windows.exe'
 ```
 
-在 `elicit` 模式下，为 Windows 应用选择 `Always allow` 或 `Always deny` 后，该决定会保存供同一 profile 的后续连接使用。选择 `Allow for this session` 只允许当前连接访问该应用，选择 `Deny` 仅拒绝本次请求。
+在 `elicit` 模式下，为 Windows 应用选择 `Always allow` 或 `Always deny` 后，该决定会按应用保存，供同一 profile 的后续连接使用。选择 `Allow for this session` 会在当前连接的会话中授予访问所有应用的权限（明确拒绝的应用除外）；选择 `Deny` 仅拒绝本次请求。批准系统输入请求也会建立会话范围的应用授权。
 
 在其他 Host 上 profile 没有提供方也能启动：列表有 `cua_get_api_reference` 与 `cua_reset`，二者都返回指出缺少提供方的错误，调用 `cua_run_code` 以 `unknown tool` 失败。提供方行无法激活时（例如 Windows 行缺少 helper）列表相同，启动器会在 stderr 上指出失败原因。
 

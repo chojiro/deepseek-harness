@@ -289,6 +289,7 @@ export function PermissionPanel(props: PermissionPanelProps) {
   const observed = state.system.value
   const windows = observed?.platform === 'windows' || (observed === null && state.windowsProvider.value === true)
   const apps = state.applications.value
+  const sessionWide = apps?.sessionWideGrants ?? 0
   const transitioning = state.changing
   const busy = transitioning || state.system.busy
   const appsBusy = transitioning || state.applications.busy
@@ -351,7 +352,14 @@ export function PermissionPanel(props: PermissionPanelProps) {
           <Button size="sm" variant="outline" disabled={transitioning || state[key].busy} onClick={refresh}>{t('retry')}</Button>
         </div>)}
         {apps === null ? <p className={css.emptyState}><span className={css.appsPlaceholder} aria-hidden>{t('noApps')}</span></p> : <>
-          {apps.allowedApps.length === 0 && apps.blockedApps.length === 0 && <p className={css.emptyState}>{t('noApps')}</p>}
+          {sessionWide > 0 && <section className={css.group} aria-label={t('sessionWideApps')} data-cua-session-wide>
+            <h4>{t('sessionWideApps')}</h4>
+            <p>{t('sessionWideAppsBody', { count: sessionWide })}</p>
+            <div><Button size="sm" variant="outline" disabled={appsBusy} onClick={props.revokeSessionGrants}>
+              {t('revokeSessionWide')}
+            </Button></div>
+          </section>}
+          {sessionWide === 0 && apps.allowedApps.length === 0 && apps.blockedApps.length === 0 && <p className={css.emptyState}>{t('noApps')}</p>}
           {apps.allowedApps.length > 0 && <Applications title={t('allowedApps')} apps={apps.allowedApps} icons={state.icons.value}
             iconsBusy={state.icons.busy} iconsFailed={state.icons.error !== null}
             onAction={props.revoke} label={t('revoke')} disabled={appsBusy || !apps.persistentAvailable} />}

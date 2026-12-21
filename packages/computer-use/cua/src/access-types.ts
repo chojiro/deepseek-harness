@@ -50,4 +50,6 @@ export interface CuaApplicationState {
   /** Persistent denials and revoked-session refusals, excluding saved grants. */
   blockedApps: readonly CuaApplicationGrant[]
   persistentAvailable: boolean
+  /** Conversations that currently hold the session-wide application grant. */
+  sessionWideGrants?: number
 }

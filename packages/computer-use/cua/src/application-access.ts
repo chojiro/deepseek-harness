@@ -12,7 +12,7 @@ import { NativeError, type NativeClient } from './native-client.ts'
 import type { CuaAppHandle } from './types.ts'
 import type { CuaApplicationGrant, CuaApplicationId } from './application-types.ts'
 import type { CuaApplicationState } from './access-types.ts'
-import { CuaPermissionStore, type ApplicationPermission, type PermissionTransaction } from './permission-store.ts'
+import { CuaPermissionStore, type ApplicationPermission, type PermissionState, type PermissionTransaction } from './permission-store.ts'
 import { ApplicationAttributes, applicationAttributes, matchingApplications, type ApplicationIdentity } from './application-identity.ts'
 
 const FIRST_USE_DISMISSED = Symbol('cua-first-use-dismissed')
@@ -109,7 +109,8 @@ export class ApplicationAccess {
           }
         }
       }
-      return { allowedApps, blockedApps, persistentAvailable: this.options.store.persistent }
+      return { allowedApps, blockedApps, persistentAvailable: this.options.store.persistent,
+        sessionWideGrants: Object.keys(state.sessionAllows ?? {}).length }
     })
   }
 
@@ -181,7 +182,79 @@ export class ApplicationAccess {
     })
   }
 
-  /** Clear persistent denials and session refusals without granting access or restoring old handles.
+  /**
+   * Allow Computer Use to operate every application for the lifetime of one session.
+   * The triggering application still receives its own session grant when selected.
+   * @param agent Agent whose conversation receives the session-wide grant.
+   * @param signal Optional cancellation for the durable write.
+   * @returns Completion after the grant is stored.
+   */
+  async allowSession(agent: Agent, signal: AbortSignal = this.lifetime.signal): Promise<void> {
+    const sessionId = this.consentSession(agent)
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal])
+    await this.options.store.withState(lifetime, async (transaction) => {
+      if (transaction.state.sessionAllows?.[sessionId] === true) return
+      const next: PermissionState = {
+        ...transaction.state,
+        sessionAllows: { ...(transaction.state.sessionAllows ?? {}), [sessionId]: true },
+      }
+      await transaction.save(next)
+    })
+  }
+
+  /**
+   * Revoke every session-wide application grant and the app allows derived from it.
+   * Explicit per-app session grants and saved always decisions are preserved.
+   * @returns Completion after the state is durable and affected handles are withdrawn.
+   */
+  async revokeSessionGrants(): Promise<void> {
+    this.lifetime.signal.throwIfAborted()
+    const affected = await this.options.store.withState(this.lifetime.signal, async (transaction) => {
+      const sessionAllows = transaction.state.sessionAllows
+      if (sessionAllows === undefined) return new Map<Agent['id'], Set<CuaApplicationId>>()
+      const revokedSessions = new Set<Agent['id']>(Object.keys(sessionAllows) as Agent['id'][])
+      if (revokedSessions.size === 0) return new Map<Agent['id'], Set<CuaApplicationId>>()
+      const applications = { ...transaction.state.applications }
+      const revokedApps = new Map<Agent['id'], Set<CuaApplicationId>>()
+      for (const [id, app] of Object.entries(applications)) {
+        let changed = false
+        const sessions = { ...app.sessions }
+        for (const sessionId of revokedSessions) {
+          const session = sessions[sessionId]
+          if (session?.decision !== 'allow' || session.viaSessionWide !== true) continue
+          const { viaSessionWide: _via, ...rest } = session
+          sessions[sessionId] = { ...rest, decision: 'ask' as const, revision: session.revision + 1 }
+          const apps = revokedApps.get(sessionId) ?? new Set<CuaApplicationId>()
+          apps.add(id as CuaApplicationId)
+          revokedApps.set(sessionId, apps)
+          changed = true
+        }
+        if (changed) applications[id] = { ...app, sessions }
+      }
+      await transaction.save({ ...transaction.state, applications, sessionAllows: {} })
+      return revokedApps
+    })
+    if (affected.size === 0) return
+    const invalidations = new Map<Agent, Set<CuaApplicationId>>()
+    const invalidate = (agent: Agent, sessionId: Agent['id'], id: CuaApplicationId): void => {
+      if (!affected.get(sessionId)?.has(id)) return
+      const apps = invalidations.get(agent) ?? new Set<CuaApplicationId>()
+      apps.add(id)
+      invalidations.set(agent, apps)
+    }
+    for (const state of this.clients.values()) for (const selection of state.handles.values()) {
+      invalidate(state.agent, selection.sessionId, selection.identity.id)
+    }
+    for (const operation of this.active) {
+      let sessionId: Agent['id']
+      try { sessionId = this.consentSession(operation.agent) } catch { continue }
+      invalidate(operation.agent, sessionId, operation.identity.id)
+    }
+    for (const [agent, ids] of invalidations) for (const id of ids) this.invalidate(id, agent)
+  }
+
+  /** Clear persistent denials and session refusals so they prompt again where no per-app allow remains,
+   * without granting access or restoring old handles.
    * @param id Application selected by the human.
    * @returns Completion after the new asking policy is durable.
    */
@@ -189,6 +262,7 @@ export class ApplicationAccess {
     id = ApplicationAuthorizationResult.shape.id.parse(id)
     await this.options.store.withState(this.lifetime.signal, async (transaction) => {
       const applications = { ...transaction.state.applications }
+      const sessionWideSessions = Object.keys(transaction.state.sessionAllows ?? {})
       let changed = false
       for (const [member, app] of matchingApplications(applications, { id })) {
         const hasSessionDeny = Object.values(app.sessions).some(session => session.decision === 'deny')
@@ -198,12 +272,17 @@ export class ApplicationAccess {
         }
         changed = true
         const { alwaysDeny: _alwaysDeny, ...rest } = app
-        const sessions = hasSessionDeny
-          ? Object.fromEntries(Object.entries(app.sessions).map(([sessionId, session]) => {
-            if (session.decision !== 'deny') return [sessionId, session]
-            return [sessionId, { ...session, decision: 'ask' as const, revision: session.revision + 1 }]
-          }))
-          : app.sessions
+        const sessions = { ...app.sessions }
+        const deniedIdentity = app.alwaysDeny ?? Object.values(app.sessions).find(session => session.decision === 'deny')?.identity
+        for (const [sessionId, session] of Object.entries(sessions)) {
+          if (session.decision !== 'deny') continue
+          sessions[sessionId] = { ...session, decision: 'ask' as const, revision: session.revision + 1 }
+        }
+        if (deniedIdentity !== undefined) for (const sessionId of sessionWideSessions) {
+          const session = sessions[sessionId]
+          if (session !== undefined) continue
+          sessions[sessionId] = { identity: deniedIdentity, decision: 'ask', revision: 1 }
+        }
         applications[member] = { ...rest, sessions }
       }
       if (changed) await transaction.save({ ...transaction.state, applications })
@@ -319,13 +398,15 @@ export class ApplicationAccess {
       const requireOpenClient = () => {
         if (client.disposed) throw new NativeError('NATIVE_CLOSED', 'Helper is closed; acquire fresh application handles')
       }
-      const grantSession = async (transaction: PermissionTransaction, app: ApplicationPermission, remember: boolean) => {
+      const grantSession = async (transaction: PermissionTransaction, app: ApplicationPermission,
+        remember: boolean, sessionWide = false, viaSessionWide = false) => {
         const revision = (app.sessions[sessionId]?.revision ?? 0) + 1
         const { attributes: _attributes, ...grant } = identity
         await this.save(transaction, identity.id, { ...app,
           ...(remember ? { always: grant } : {}),
-          sessions: { ...app.sessions, [sessionId]: { identity: grant, decision: 'allow', revision } },
-        }, observation)
+          sessions: { ...app.sessions, [sessionId]: { identity: grant, decision: 'allow', revision,
+            ...(viaSessionWide ? { viaSessionWide: true as const } : {}) } },
+        }, observation, sessionWide ? sessionId : undefined)
         return { revoked: app.revoked, revision }
       }
       const observed = await this.options.store.withState(signal, async (transaction) => {
@@ -349,6 +430,10 @@ export class ApplicationAccess {
         const decision = app.sessions[sessionId]
         if (!saved && decision?.decision === 'deny') throw this.denied(identity)
         if (!saved && decision?.decision !== 'allow') {
+          if (transaction.state.sessionAllows?.[sessionId] === true && decision?.decision !== 'ask') {
+            requireOpenClient()
+            return { authorized: await grantSession(transaction, app, false, false, true) }
+          }
           return {
             revision: decision?.revision,
             revoked: new Map(matches.map(([member, permission]) => [member, permission.revoked])),
@@ -382,7 +467,7 @@ export class ApplicationAccess {
           result = await questions.ask({ agent, signal,
             ...(timeoutMs === undefined ? {} : { timeoutMs }),
             questions: [{ id: 'cua-app-access',
-              question: `Allow computer use to launch if needed, read, capture, and control ${identity.name}?`,
+              question: `${display.question.en} Triggered by ${identity.name}.`,
               detail: display.detail.en,
               options, intent: {
                 kind: 'approval', approve: 'Allow for this session', reject: 'Deny',
@@ -412,6 +497,15 @@ export class ApplicationAccess {
           await this.denyAlways(identity, observation, signal, op)
           throw this.deniedAlways(identity)
         } else {
+          await this.options.store.withState(signal, async (transaction) => {
+            signal.throwIfAborted()
+            const app = transaction.state.applications[identity.id] ?? this.empty()
+            const revision = (app.sessions[sessionId]?.revision ?? 0) + 1
+            const { attributes: _attributes, ...grant } = identity
+            await this.save(transaction, identity.id, { ...app,
+              sessions: { ...app.sessions, [sessionId]: { identity: grant, decision: 'ask', revision } },
+            }, observation)
+          })
           throw this.denied(identity)
         }
         requireOpenClient()
@@ -425,7 +519,7 @@ export class ApplicationAccess {
             throw new NativeError('APP_ACCESS_REVOKED', 'Application consent changed while awaiting approval; select the application again')
           }
           if (scope === 'persistent' && !this.options.store.persistent) throw this.denied(identity)
-          return grantSession(transaction, app, scope === 'persistent')
+          return grantSession(transaction, app, scope === 'persistent', scope === 'session', scope === 'session')
         })
       }
       signal.throwIfAborted()
@@ -719,12 +813,18 @@ export class ApplicationAccess {
   }
   private empty(): ApplicationPermission { return { revoked: 0, sessions: {} } }
   private save(transaction: PermissionTransaction, id: CuaApplicationId, app: ApplicationPermission,
-    observation: ApplicationIdentity): Promise<void> {
+    observation: ApplicationIdentity, allowSessionId?: Agent['id']): Promise<void> {
     const applications = { ...transaction.state.applications, [id]: app }
     const matches = matchingApplications(applications, { ...observation, id })
     const attributes = applicationAttributes(observation, ...matches.map(([id, app]) => ({ id, attributes: app.attributes })))
     for (const [member, permission] of matches) applications[member] = { ...permission, attributes }
-    return isDeepStrictEqual(transaction.state.applications, applications) ? Promise.resolve()
-      : transaction.save({ ...transaction.state, applications })
+    const next: PermissionState = {
+      ...transaction.state,
+      applications,
+      ...(allowSessionId === undefined ? {} : {
+        sessionAllows: { ...(transaction.state.sessionAllows ?? {}), [allowSessionId]: true },
+      }),
+    }
+    return isDeepStrictEqual(transaction.state, next) ? Promise.resolve() : transaction.save(next)
   }
 }

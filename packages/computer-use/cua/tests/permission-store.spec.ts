@@ -145,6 +145,12 @@ it('rejects malformed or identity-mismatched data without replacing it with lega
   conflicting.global.applications[grant.id]!.alwaysDeny = { ...grant }
   await writeFile(file, JSON.stringify(conflicting))
   await expect(a.store.withState(signal, transaction => transaction.state)).rejects.toMatchObject({ code: 'invalid-record' })
+  const badSession = JSON.parse(valid) as { global: { sessionAllows?: Record<string, unknown> } }
+  badSession.global.sessionAllows = { conversation: false }
+  const malformedSession = JSON.stringify(badSession)
+  await writeFile(file, malformedSession)
+  await expect(a.store.withState(signal, transaction => transaction.state)).rejects.toMatchObject({ code: 'invalid-record' })
+  expect(await readFile(file, 'utf8')).toBe(malformedSession)
 })
 
 it('uses temporary decisions only without a profile and fails when profile storage disappears', async () => {

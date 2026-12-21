@@ -37,7 +37,7 @@ Claude Code、Cursor、VS Code 等应用可以借助 DeepSeek Harness（DSH）�
 <a id="connect-your-mcp-client"></a>
 ## 接入 MCP 客户端
 
-`DSH_CUA_CONSENT` 默认为 `elicit`。模型请求访问应用时，客户端会询问你是否允许。无人值守运行（如 `claude -p`）时，仅在希望自动批准本次连接中的**所有应用访问请求**时，才将 `DSH_CUA_CONSENT` 设为 `allow`。
+`DSH_CUA_CONSENT` 默认为 `elicit`。模型请求访问应用时，客户端会把请求转交给你批准。选择 **Allow for this session** 会在该连接的会话中授予访问所有应用的权限（明确拒绝的应用除外）；**Always allow** 和 **Always deny** 仍按应用生效。批准系统输入请求也会授予会话范围的应用访问权限。无人值守运行（如 `claude -p`）时，仅在希望自动批准本次连接中的**所有应用访问请求**时，才将 `DSH_CUA_CONSENT` 设为 `allow`。
 
 ### Claude Code
 

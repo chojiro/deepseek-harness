@@ -85,7 +85,7 @@ On native Windows the profile mounts the [Windows provider](../cua-windows/READM
     helperPath: 'C:\absolute\path\to\dsh-cua-windows.exe'
 ```
 
-In `elicit` mode, choosing `Always allow` or `Always deny` for a Windows application saves the decision for subsequent connections in this profile. Choosing `Allow for this session` covers the current connection, and choosing `Deny` refuses only that request.
+In `elicit` mode, choosing `Always allow` or `Always deny` for a Windows application saves the decision for that application in subsequent connections in this profile. Choosing `Allow for this session` grants access to every application for the current connection's session, except applications explicitly denied; choosing `Deny` refuses only that request. Approving a system-input request also establishes the session-wide application grant.
 
 On other Hosts the profile starts without a provider: the listing carries `cua_get_api_reference` and `cua_reset`, each of which returns an error naming the missing provider, and a `cua_run_code` call fails as `unknown tool`. A provider row that fails to activate, such as the Windows row without a helper, leaves the same listing, and the launcher names the failure on stderr.
 

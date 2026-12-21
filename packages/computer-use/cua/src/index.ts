@@ -306,7 +306,8 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
   access: ReturnType<typeof installCuaAccess>, systemInput: boolean): () => void | Promise<void> {
   const heldInputs = backend.heldInputState ? new CuaHeldInputs(ctx) : undefined
   const systemInputControl = systemInput
-    ? new SystemInputControl(ctx, config.requireSystemInputApproval, resolveApprovalTimeoutMs(ctx, config.approvalTimeoutMs))
+    ? new SystemInputControl(ctx, config.requireSystemInputApproval, resolveApprovalTimeoutMs(ctx, config.approvalTimeoutMs),
+      (agent, signal) => access.allowSession(agent, signal))
     : undefined
   const requestSchema = systemInput ? SystemInputRequest : Request
   const formatGuidance = (text: string): string => {

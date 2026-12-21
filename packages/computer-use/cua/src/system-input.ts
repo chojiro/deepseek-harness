@@ -6,7 +6,7 @@ import { NativeError } from './native-client.ts'
 import { sessionApplicationAccessDisplay } from './locales.ts'
 import { systemInputControlPrompt } from './system-input-locales.ts'
 
-/** Access is scoped to the live Session and never grants application access. */
+/** Per-Agent approval for explicit system input; a grant also establishes the session-wide application grant. */
 export class SystemInputControl {
   private readonly decisions = new WeakMap<Agent, boolean | 'asking'>()
 
@@ -14,6 +14,7 @@ export class SystemInputControl {
     private readonly ctx: Context,
     private readonly requireApproval: boolean,
     private readonly approvalTimeoutMs?: number,
+    private readonly onGranted?: (agent: Agent, signal: AbortSignal) => void | Promise<void>,
   ) {}
 
   /**
@@ -56,6 +57,7 @@ export class SystemInputControl {
         const [answer] = result.answers
         granted = result.answers.length === 1 && answer?.id === id && !answer.custom?.trim()
           && answer.selected.length === 1 && answer.selected[0] === approve
+        if (granted) await this.onGranted?.(agent, signal)
         this.decisions.set(agent, granted)
       } catch (error) {
         this.decisions.delete(agent)

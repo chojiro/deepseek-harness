@@ -37,7 +37,7 @@ If you installed only the `dsh` npm CLI, run `dsh web` in a terminal first, foll
 <a id="connect-your-mcp-client"></a>
 ## Connect your MCP client
 
-By default, `DSH_CUA_CONSENT` is `elicit`, so the client asks you to approve access to each app. For unattended runs such as `claude -p`, set `DSH_CUA_CONSENT` to `allow` only if you want to approve **all app access requests** automatically for that connection.
+By default, `DSH_CUA_CONSENT` is `elicit`, so the client forwards each application request for your approval. Choosing **Allow for this session** grants access to every application for that connection's session, except applications explicitly denied; **Always allow** and **Always deny** remain per-app. Approving a system-input request also grants session-wide application access. For unattended runs such as `claude -p`, set `DSH_CUA_CONSENT` to `allow` only if you want to approve **all app access requests** automatically for that connection.
 
 ### Claude Code
 

@@ -294,6 +294,13 @@ export class CuaAccess extends TypertRemoteService {
   revoke(id: CuaApplicationId): Promise<void> { return this.policy.revoke(id) }
 
   /**
+   * Revoke every session-wide application grant and the application allows derived from it.
+   * @returns Completion after the grants are removed and affected handles are withdrawn.
+   */
+  @Remote
+  revokeSessionGrants(): Promise<void> { return this.policy.revokeSessionGrants() }
+
+  /**
    * Load the icon of an application in this Session's panel. Without a live row, use the Session's saved decision.
    * @param sessionId - Session whose application icon to read.
    * @param id - Application whose icon to load.
@@ -345,7 +352,8 @@ export class CuaAccess extends TypertRemoteService {
   }
 
   /**
-   * Remove saved always-deny decisions and legacy session refusals so future selections ask again without interrupting active sessions.
+   * Remove saved always-deny decisions and legacy session refusals so future selections ask again
+   * where no per-app allow remains, including under a session-wide grant, without interrupting active sessions.
    * @param id Refused application displayed on the permission page.
    * @returns Completion after clearing saved denials; no permission is granted and no action is replayed.
    */
@@ -362,7 +370,7 @@ export class CuaAccess extends TypertRemoteService {
 export function installCuaAccess(
   ctx: Context,
   options: ControlOptions,
-): Pick<ApplicationAccess, 'confirmFirstUse' | 'select' | 'run' | 'readCached' | 'selectedApplication' | 'forget' | 'dispose'> {
+): Pick<ApplicationAccess, 'confirmFirstUse' | 'select' | 'run' | 'readCached' | 'selectedApplication' | 'forget' | 'allowSession' | 'dispose'> {
   const policy = new ApplicationAccess(ctx, options)
   const lifetime = new AbortController()
   let client: NativeClient | undefined
@@ -399,6 +407,7 @@ export function installCuaAccess(
     readCached: policy.readCached.bind(policy),
     selectedApplication: policy.selectedApplication.bind(policy),
     forget: policy.forget.bind(policy),
+    allowSession: policy.allowSession.bind(policy),
     dispose,
   }
 }

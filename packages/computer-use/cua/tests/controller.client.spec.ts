@@ -29,6 +29,7 @@ function fixture() {
     requestPermission: vi.fn<CuaRemote['requestPermission']>(async () => ({ ok: true, value })),
     openSettings: vi.fn<CuaRemote['openSettings']>(async () => ({ ok: true, value: undefined })),
     revoke: vi.fn<CuaRemote['revoke']>(async () => ({ ok: true, value: undefined })),
+    revokeSessionGrants: vi.fn<CuaRemote['revokeSessionGrants']>(async () => ({ ok: true, value: undefined })),
     retryApproval: vi.fn<CuaRemote['retryApproval']>(async () => ({ ok: true, value: undefined })),
     enablePersistentPtc: vi.fn<CuaRemote['enablePersistentPtc']>(async () => ({ ok: true, value: undefined })),
   }
@@ -142,6 +143,8 @@ it.each([new Error('write refused'), 'write refused'])('reports settings and rev
   expect(f.actions.openSettings).toHaveBeenCalledWith('accessibility', 'zh')
   f.face.revoke('a'.repeat(64) as CuaApplicationId)
   await vi.waitFor(() => { expect(f.controller.state.getSnapshot().toast?.kind).toBe('revoked') })
+  f.face.revokeSessionGrants()
+  await vi.waitFor(() => { expect(f.actions.revokeSessionGrants).toHaveBeenCalledOnce() })
   f.face.retryApproval('a'.repeat(64) as CuaApplicationId)
   await vi.waitFor(() => { expect(f.controller.state.getSnapshot().toast?.kind).toBe('retryAllowed') })
   f.actions.revoke.mockRejectedValueOnce(error)

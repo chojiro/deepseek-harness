@@ -39,7 +39,7 @@ Tell the agent what you want to do in plain language (configure an image-capable
 
 ![DSH asks for permission to control Calendar. The checkbox lets you save your decision.](computer-use-app-approval.png)
 
-**Allow** applies to the current session (including its subagents). Check **Remember my choice for this app** to carry your choice into future sessions as well; you can reset saved permissions anytime under **Saved application permissions** on the **Computer use** plugin page.
+**Allow** grants Computer Use access to every application for the current session (including its subagents), not just the app named on the card; applications you explicitly deny prompt again or remain blocked. Check **Remember my choice for this app** to save an **Always allow** or **Always deny** rule for the named app across sessions. You can revoke a session-wide approval under **Session-wide app access** on the **Computer use** plugin page; saved per-app rules remain. Approving a system-input request also creates this session-wide app grant. The system-input permission itself expires when you close the live session or restart DSH, while the application grant is stored with the conversation.
 
 <a id="usage-tips-and-preferences"></a>
 ## Usage tips and preferences
@@ -52,7 +52,7 @@ On the **Computer use** plugin page, **Preferences** lets you adjust three switc
 
 - **Show live previews** (on by default in Desktop) — shows live window previews of controlled apps inside DSH.
 - **Show operation animations** (on by default) — draws a border and virtual pointer on operated windows. Turn it off if a task needs precise timing, rapid input, or lower overhead.
-- **Allow requests to use the system mouse and keyboard** (off by default) — the agent simulates keystrokes and clicks in the background whenever possible. Some apps need to be in the foreground or require direct control of your mouse and keyboard. Turn this switch on so the agent can ask for your permission once per session when an app genuinely requires it.
+- **Allow requests to use the system mouse and keyboard** (off by default) — the agent simulates keystrokes and clicks in the background whenever possible. Some apps need to be in the foreground or require direct control of your mouse and keyboard. Turn this switch on so the agent can ask for your permission once per live session when an app genuinely requires it. Approving that request also grants Computer Use access to every application for the session. You can revoke the session-wide app access under **Session-wide app access**; turning this switch off drops the system-input permission but does not revoke stored application access.
 
 <a id="building-from-source-permissions-and-security"></a>
 ## Building from source: permissions and security

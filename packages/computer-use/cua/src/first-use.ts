@@ -8,7 +8,7 @@ export const CUA_FIRST_USE_QUESTION_ID = 'cua-first-use'
 export const CUA_FIRST_USE_ACK = 'Got it'
 
 const LEAD = 'DeepSeek Harness can now operate desktop apps for you.'
-const REST = 'You will be asked to approve any app before the agent accesses it, actions run in the background whenever possible without taking over your mouse or keyboard unless you allow it, and pressing Stop in the conversation stops all operations. In Plugins → Computer use, you can turn this feature on or off and configure app permissions and preferences.'
+const REST = 'You will be asked to approve Computer Use for a session before the agent accesses an app, actions run in the background whenever possible without taking over your mouse or keyboard unless you allow it, and pressing Stop in the conversation stops all operations. In Plugins → Computer use, you can turn this feature on or off and configure app permissions and preferences.'
 
 /** Host-owned first-use notice payload; ordinary model questions cannot supply `detail`. */
 export const CUA_FIRST_USE_QUESTION = {

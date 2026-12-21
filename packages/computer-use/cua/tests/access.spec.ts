@@ -198,7 +198,7 @@ it('checks native permissions without converting an OS request into a grant', as
   const f = await setup()
   await f.access.select(f.agent, f.client, handle, identity, signal)
   const before = (await f.ctx.cuaAccess.applications())
-  expect(before).toEqual({ allowedApps: [], blockedApps: [], persistentAvailable: true })
+  expect(before).toEqual({ allowedApps: [], blockedApps: [], persistentAvailable: true, sessionWideGrants: 1 })
   expect(await f.ctx.cuaAccess.systemStatus()).toMatchObject({ platform: 'darwin' as const, accessibility: false, screenRecording: false })
   expect(await f.ctx.cuaAccess.requestPermission('accessibility', 'en')).toMatchObject({ platform: 'darwin' as const, accessibility: false })
   await f.ctx.cuaAccess.openSettings('screenRecording', 'en')
@@ -214,6 +214,18 @@ it('checks native permissions without converting an OS request into a grant', as
   await f.access.dispose()
   await expect(f.ctx.cuaAccess.systemStatus()).rejects.toThrow()
   await expect(f.ctx.cuaAccess.revoke(identity.id)).rejects.toThrow()
+})
+
+it('exposes and revokes session-wide application access through the permission Remote', async () => {
+  const f = await setup()
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  expect((await f.ctx.cuaAccess.applications()).sessionWideGrants).toBe(1)
+  await f.ctx.cuaAccess.revokeSessionGrants()
+  expect((await f.ctx.cuaAccess.applications()).sessionWideGrants).toBe(0)
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Deny'] }] })
+  await expect(f.access.select(f.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector), handle, identity, signal))
+    .rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledTimes(2)
 })
 
 it('retires a control connection whose cleanup already settled during a failed request', async () => {
@@ -385,7 +397,7 @@ it('keeps other session grants after Always deny while requiring fresh native ha
   const replacement = new NativeClient(f.ctx, nativeConfig, unusedConnector)
   await f.access.select(f.agent, replacement, otherHandle, other, signal)
   await expect(f.access.run(replacement, otherHandle, signal, async () => 'new handle')).resolves.toBe('new handle')
-  expect(f.answer).toHaveBeenCalledTimes(3)
+  expect(f.answer).toHaveBeenCalledTimes(2)
 })
 
 it('does not let a stale revoked task invalidate another task after a saved grant is restored', async () => {
@@ -550,12 +562,17 @@ it('omits the Windows helper PID while retaining its diagnostic name and path', 
   expect(await f.ctx.cuaAccess.systemStatus()).toEqual({ ...status, helper })
 })
 
-it('omits session-only grants from the permission page and retains their access after another session saves a grant', async () => {
+it('keeps session-only apps out of saved lists while exposing the session-wide grant count', async () => {
   const f = await setup()
   await f.access.select(f.agent, f.client, handle, identity, signal)
   const other = { ...identity, id: 'b'.repeat(64) as typeof identity.id, name: 'Another application', executablePath: '/Applications/Other.app' }
   await f.access.select(f.agent, f.client, 'other-application' as CuaAppHandle, other, signal)
-  expect((await f.ctx.cuaAccess.applications())).toEqual({ allowedApps: [], blockedApps: [], persistentAvailable: true })
+  expect(await f.ctx.cuaAccess.applications()).toEqual({
+    allowedApps: [],
+    blockedApps: [],
+    persistentAvailable: true,
+    sessionWideGrants: 1,
+  })
   const owner = await f.ctx.agents.create({ sessionId: brandString<SessionId>('cua-always-allow') })
   const client = new NativeClient(f.ctx, nativeConfig, unusedConnector)
   f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Always allow'] }] })

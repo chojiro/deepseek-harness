@@ -17,6 +17,7 @@ import { ApplicationAuthorizationResult, ApplicationAccess } from '../src/applic
 import type { CuaApplicationGrant } from '../src/application-types.ts'
 import type { CuaAppHandle } from '../src/types.ts'
 import { NativeClient, NativeError } from '../src/native-client.ts'
+import { SystemInputControl } from '../src/system-input.ts'
 import { permissionFixture } from './permission-fixture.ts'
 import { CuaPermissionStore } from '../src/permission-store.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -116,6 +117,7 @@ it('does not equate equal values from different attributes or match display name
   await f.access.select(f.agent, f.client, 'other' as CuaAppHandle, alias('b', { 'other.attribute': ['same-text'] }), signal)
   await f.access.select(f.agent, f.client, 'empty' as CuaAppHandle, alias('c', {}), signal)
   expect(f.answer).toHaveBeenCalledTimes(3)
+  expect((await f.access.status()).sessionWideGrants).toBe(0)
   expect(ApplicationAuthorizationResult.safeParse({ ...identity, attributes: { 'windows.aumid': [''] } }).success).toBe(false)
   expect(ApplicationAuthorizationResult.safeParse({ ...identity, attributes: { 'cua.id': ['b'.repeat(64)] } }).success).toBe(false)
 })
@@ -255,22 +257,22 @@ it.each([
   const question = request.questions[0]!
   expect(question).toMatchObject({
     id: 'cua-app-access',
-    question: 'Allow computer use to launch if needed, read, capture, and control Test application?',
+    question: 'Allow Computer Use for this session? Triggered by Test application.',
     detail: writable
-      ? 'Once allowed, the agent can view and operate this app. You can manage app permissions anytime in plugin settings.'
-      : 'Once allowed, the agent can view and operate this app for this session.',
+      ? 'Once allowed, the agent can view and operate any application for this session, including system surfaces. Remember my choice for this app saves only the app named on this card. Manage app permissions, including session-wide access, in plugin settings.'
+      : 'Once allowed, the agent can view and operate any application for this session, including system surfaces.',
     intent: { kind: 'approval', approve: 'Allow for this session', reject: 'Deny',
       subject: { name: 'Test application' }, display: {
-        question: { en: 'Allow agent to control this application via computer use?',
-          zh: '允许智能体自动操作此应用吗？',
-          ja: 'エージェントが Computer Use でこのアプリを操作することを許可しますか？' },
+        question: { en: 'Allow Computer Use for this session?',
+          zh: '允许在本会话中使用 Computer Use 吗？',
+          ja: 'このセッションで Computer Use を許可しますか？' },
         detail: writable
-          ? { en: 'Once allowed, the agent can view and operate this app. You can manage app permissions anytime in plugin settings.',
-            zh: '允许后，智能体将能够查看并操作此应用。你可随时在插件设置中管理应用权限。',
-            ja: '許可すると、エージェントはこのアプリの内容を確認して操作できます。アプリの権限はプラグイン設定からいつでも管理できます。' }
-          : { en: 'Once allowed, the agent can view and operate this app for this session.',
-            zh: '允许后，智能体将能在本会话内查看并操作此应用。',
-            ja: '許可すると、エージェントはこのセッション中にこのアプリの内容を確認して操作できます。' },
+          ? { en: 'Once allowed, the agent can view and operate any application for this session, including system surfaces. Remember my choice for this app saves only the app named on this card. Manage app permissions, including session-wide access, in plugin settings.',
+            zh: '允许后，智能体可在本会话内查看并操作任何应用，包括系统界面。记住对此应用的选择仅保存卡片上标明的应用。可在插件设置中管理应用权限，包括会话范围访问。',
+            ja: '許可すると、エージェントはこのセッション中、システム画面を含む任意のアプリを表示・操作できます。記憶した選択は、この確認を表示したアプリにのみ適用されます。セッション全体のアクセスを含むアプリの権限はプラグイン設定から管理できます。' }
+          : { en: 'Once allowed, the agent can view and operate any application for this session, including system surfaces.',
+            zh: '允许后，智能体可在本会话内查看并操作任何应用，包括系统界面。',
+            ja: '許可すると、エージェントはこのセッション中、システム画面を含む任意のアプリを表示・操作できます。' },
         ...(writable ? {} : {
           approve: { en: 'Allow for this session', zh: '本会话允许', ja: 'このセッションで許可',
             es: 'Permitir durante esta sesión', fr: 'Autoriser pour cette session', de: 'Für diese Sitzung zulassen',
@@ -344,6 +346,16 @@ it('does not reuse a saved grant for another identity at the same executable pat
   await expect(f.access.select(f.agent, f.client, handle, changed, signal)).rejects.toThrow('APP_ACCESS_DENIED')
   expect(f.answer).toHaveBeenCalledOnce()
   expect(f.grants()).toEqual([identity])
+})
+
+it('keeps a persistent per-application denial after another app grants the session', async () => {
+  const f = await setup('Always deny')
+  const other = { ...identity, id: 'b'.repeat(64) as typeof identity.id, name: 'Other application' }
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Allow for this session'] }] })
+  await f.access.select(f.agent, f.client, 'other-app' as CuaAppHandle, other, signal)
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledTimes(2)
 })
 
 it('denies once without remembering when Deny is chosen and asks again next time', async () => {
@@ -538,6 +550,19 @@ it('shares an allowed root decision with a delegated agent when an intermediate 
   await f.access.select(grandchild.agent, client, 'nested-handle' as CuaAppHandle, identity, signal)
   expect(f.answer).toHaveBeenCalledOnce()
   await expect(f.access.run(client, 'nested-handle' as CuaAppHandle, signal, async () => 'allowed')).resolves.toBe('allowed')
+})
+
+it('shares the session-wide grant with a delegated agent for a different app', async () => {
+  const f = await setup()
+  const child = await f.ctx.agents.create({ sessionId: brandString<SessionId>('cua-delegated-session-wide'),
+    meta: { origin: 'subagent', parentSession: f.agent.id } })
+  bindSubagentActivation(f.ctx, child.agent, f.agent)
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  const other = { ...identity, id: 'b'.repeat(64) as typeof identity.id, name: 'Delegated application' }
+  const client = new NativeClient(f.ctx, nativeConfig, unusedConnector)
+  await f.access.select(child.agent, client, 'delegated-app' as CuaAppHandle, other, signal)
+  expect(f.answer).toHaveBeenCalledOnce()
+  await expect(f.access.run(client, 'delegated-app' as CuaAppHandle, signal, async () => 'allowed')).resolves.toBe('allowed')
 })
 
 it('shares one session grant when a root and delegated agent concurrently select an always-allowed application', async () => {
@@ -754,16 +779,153 @@ it.each(['Allow for this session', 'Always deny'])('retains %s when the same ses
   expect(f.answer).toHaveBeenCalledOnce()
 })
 
-it('asks separately for another session and a changed application identity', async () => {
+it('shares one session grant across a changed application identity while another session asks separately', async () => {
   const f = await setup()
   await f.access.select(f.agent, f.client, handle, identity, signal)
+  await f.access.select(f.agent, f.client, 'changed-app' as CuaAppHandle,
+    { ...identity, id: 'b'.repeat(64) as typeof identity.id }, signal)
+  expect(f.answer).toHaveBeenCalledOnce()
   const owner = await f.ctx.agents.create({ sessionId: brandString<SessionId>('separate-session') })
   const client = new NativeClient(f.ctx, nativeConfig, unusedConnector)
   await f.access.select(owner.agent, client, handle, identity, signal)
   expect(f.answer).toHaveBeenCalledTimes(2)
-  await f.access.select(f.agent, f.client, 'changed-app' as CuaAppHandle,
-    { ...identity, id: 'b'.repeat(64) as typeof identity.id }, signal)
+})
+
+it('uses an approved system-input request as the session-wide application grant', async () => {
+  const f = await setup()
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-system-input', selected: ['Allow for this session'] }] })
+  const control = new SystemInputControl(f.ctx, true, undefined, (agent, inputSignal) => f.access.allowSession(agent, inputSignal))
+  await control.resolve(f.agent, true).prepare!(new AbortController().signal)
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  await f.access.select(f.agent, f.client, 'other-app' as CuaAppHandle,
+    { ...identity, id: 'b'.repeat(64) as typeof identity.id, name: 'Other application' }, signal)
+  expect(f.answer).toHaveBeenCalledOnce()
+})
+
+it('waits for the session-wide grant write before dispatching system input', async () => {
+  const f = await setup('Always allow')
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-system-input', selected: ['Allow for this session'] }] })
+  const entered = Promise.withResolvers<undefined>()
+  const gate = Promise.withResolvers<undefined>()
+  const granted = vi.fn(() => { entered.resolve(undefined); return gate.promise })
+  const control = new SystemInputControl(f.ctx, true, undefined, granted)
+  const dispatch = vi.fn(async () => 'done')
+  const pending = f.access.run(f.client, handle, signal, dispatch, control.resolve(f.agent, true).prepare!)
+  await entered.promise
+  expect(dispatch).not.toHaveBeenCalled()
+  gate.resolve(undefined)
+  await expect(pending).resolves.toBe('done')
+  expect(dispatch).toHaveBeenCalledOnce()
+})
+
+it('does not dispatch system input when the session-wide grant write fails', async () => {
+  const f = await setup('Always allow')
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-system-input', selected: ['Allow for this session'] }] })
+  const control = new SystemInputControl(f.ctx, true, undefined, vi.fn().mockRejectedValue(new Error('grant write failed')))
+  const dispatch = vi.fn(async () => 'never')
+  await expect(f.access.run(f.client, handle, signal, dispatch, control.resolve(f.agent, true).prepare!))
+    .rejects.toThrow('grant write failed')
+  expect(dispatch).not.toHaveBeenCalled()
+})
+
+it('asks again after a one-time Deny even when another app later grants the session', async () => {
+  const f = await setup('Deny')
+  const other = { ...identity, id: 'b'.repeat(64) as typeof identity.id, name: 'Other application' }
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Allow for this session'] }] })
+  await f.access.select(f.agent, f.client, 'other-app' as CuaAppHandle, other, signal)
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')
   expect(f.answer).toHaveBeenCalledTimes(3)
+})
+
+it('keeps a stored session denial even when the same session has a session-wide grant', async () => {
+  const f = await setup()
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  const denied = { ...identity, id: 'b'.repeat(64) as typeof identity.id, name: 'Denied application' }
+  await f.store.withState(signal, async (transaction) => {
+    await transaction.save({
+      ...transaction.state,
+      applications: {
+        ...transaction.state.applications,
+        [denied.id]: { revoked: 0, sessions: { [f.agent.id]: { identity: denied, decision: 'deny', revision: 1 } } },
+      },
+    })
+  })
+  await expect(f.access.select(f.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector),
+    'denied-app' as CuaAppHandle, denied, signal)).rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledOnce()
+})
+
+it('asks again after Ask again for an Always-denied app once another app grants the session', async () => {
+  const f = await setup('Always deny')
+  const other = { ...identity, id: 'b'.repeat(64) as typeof identity.id, name: 'Other application' }
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Allow for this session'] }] })
+  await f.access.select(f.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector), 'other-app' as CuaAppHandle, other, signal)
+  await f.access.retryApproval(identity.id)
+  expect((await f.access.status()).blockedApps).toEqual([])
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Allow for this session'] }] })
+  await f.access.select(f.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector), handle, identity, signal)
+  expect(f.answer).toHaveBeenCalledTimes(3)
+})
+
+it('revokes session-wide access and derived allows while keeping a saved always-allow app', async () => {
+  const f = await setup('Always allow')
+  const sessionApp = { ...identity, id: 'b'.repeat(64) as typeof identity.id, name: 'Session application' }
+  const autoApp = { ...identity, id: 'c'.repeat(64) as typeof identity.id, name: 'Automatic application' }
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Allow for this session'] }] })
+  await f.access.select(f.agent, f.client, 'session-app' as CuaAppHandle, sessionApp, signal)
+  await f.access.select(f.agent, f.client, 'auto-app' as CuaAppHandle, autoApp, signal)
+  expect(f.answer).toHaveBeenCalledTimes(2)
+  expect(await f.access.status()).toMatchObject({ sessionWideGrants: 1,
+    allowedApps: [expect.objectContaining({ id: identity.id })] })
+  await expect(f.access.run(f.client, 'session-app' as CuaAppHandle, signal, async () => 'allowed')).resolves.toBe('allowed')
+  await f.access.revokeSessionGrants()
+  expect(await f.access.status()).toMatchObject({ sessionWideGrants: 0,
+    allowedApps: [expect.objectContaining({ id: identity.id })] })
+  expect(f.client.disposed).toBe(true)
+  await expect(f.access.run(f.client, 'session-app' as CuaAppHandle, signal, async () => null))
+    .rejects.toThrow('APP_ACCESS_REVOKED')
+  const fresh = new NativeClient(f.ctx, nativeConfig, unusedConnector)
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Deny'] }] })
+  await expect(f.access.select(f.agent, fresh, 'session-app' as CuaAppHandle, sessionApp, signal))
+    .rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledTimes(3)
+  await f.access.select(f.agent, fresh, handle, identity, signal)
+  expect(f.answer).toHaveBeenCalledTimes(3)
+})
+
+it('preserves a pre-existing per-app session grant when revoking the session-wide grant', async () => {
+  const f = await setup()
+  await f.store.withState(signal, async (transaction) => {
+    await transaction.save({
+      ...transaction.state,
+      sessionAllows: { [f.agent.id]: true },
+      applications: {
+        ...transaction.state.applications,
+        [identity.id]: { revoked: 0, sessions: { [f.agent.id]: { identity, decision: 'allow', revision: 1 } } },
+      },
+    })
+  })
+  await f.access.revokeSessionGrants()
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  expect(f.answer).not.toHaveBeenCalled()
+  expect((await f.access.status()).sessionWideGrants).toBe(0)
+})
+
+it('keeps concurrent session-wide grants for separate sessions', async () => {
+  const f = await setup()
+  const other = await f.ctx.agents.create({ sessionId: brandString<SessionId>('cua-concurrent-session-grant') })
+  const otherApp = { ...identity, id: 'b'.repeat(64) as typeof identity.id, name: 'Other application' }
+  await Promise.all([f.access.allowSession(f.agent), f.access.allowSession(other.agent)])
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  await f.access.select(other.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector),
+    'other-app' as CuaAppHandle, otherApp, signal)
+  expect(f.answer).not.toHaveBeenCalled()
+  expect((await f.access.status()).sessionWideGrants).toBe(2)
 })
 
 it('retains existing session consent after revoke while prompting new sessions', async () => {
@@ -791,7 +953,9 @@ it('retains conversation consent when the provider is recreated over the same st
 })
 
 it.each([
-  { choice: 'Allow for this session', first: identity, second: identity, last: identity },
+  { choice: 'Allow for this session', first: identity,
+    second: { ...identity, id: 'b'.repeat(64) as typeof identity.id, name: 'Second application' },
+    last: { ...identity, id: 'c'.repeat(64) as typeof identity.id, name: 'Third application' } },
   { choice: 'Always allow', first: alias('a', { 'windows.aumid': ['A'] }),
     second: alias('b', { 'windows.aumid': ['A'], 'windows.executablePath': ['B'] }),
     last: alias('c', { 'windows.executablePath': ['B'] }) },
