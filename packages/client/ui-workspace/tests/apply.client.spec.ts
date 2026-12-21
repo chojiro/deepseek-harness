@@ -14,7 +14,9 @@ import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { RemoteError, StaticRemoteAccess, syncedConfig, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type { WorkspaceBrowserInjected, WorkspacePickerInjected } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type {
+  ExternalSessionId, ExternalSessionSource, WorkspaceBrowserInjected, WorkspacePickerInjected,
+} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import {
   type ArchiveSessionInjected, menuOpenStateFactory, type PinSessionInjected,
   type RowToastInjected, type SessionArchiveConfirmInjected, type SessionRenameDialogInjected,
@@ -260,6 +262,28 @@ describe('ui-workspace apply', () => {
     const guarded = vi.fn(() => () => {})
     expect(b.ctx.uiWorkspace.whenAccess('w1' as WorkspaceId, 'workspace/follow', guarded)).toBe(b.stopGuard)
     expect(b.whenResourceAccess).toHaveBeenCalledWith('workspace', 'w1', 'workspace/follow', guarded)
+  })
+
+  it('publishes registered external-session sources through the browser injection', async () => {
+    const b = await bench()
+    onTestFinished(() => b.ctx.fiber.dispose())
+    declare(b.slots, 'sidebar.workspaces')
+    await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
+    const snapshot = createSnapshotStore({ state: 'ready' as const, items: [] })
+    const open = vi.fn(async () => {})
+    const source: ExternalSessionSource = {
+      id: 'fixture', label: 'Codex', snapshot, open,
+    }
+    const dispose = b.ctx.uiWorkspace.registerSessionSource(source)
+    expect(browser.hooks.externalSessions.getSnapshot()).toEqual([{
+      sourceId: 'fixture', label: 'Codex', state: 'ready', items: [],
+    }])
+    const id = 'external-one' as ExternalSessionId
+    await browser.openExternalSession('fixture', id)
+    expect(open).toHaveBeenCalledWith(id)
+    dispose()
+    expect(browser.hooks.externalSessions.getSnapshot()).toEqual([])
   })
 
   it('hangs Workspace-guarded effects on the calling plugin, so they leave when it unloads', async () => {

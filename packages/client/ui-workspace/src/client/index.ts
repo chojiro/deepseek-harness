@@ -54,6 +54,10 @@ import { en, ja, es, fr, de, ru, pt, zh, type WorkspaceKey } from './locales.ts'
 
 export type { StartSessionOptions, UiWorkspace } from './navigation.ts'
 export type {
+  ExternalSessionGroup, ExternalSessionId, ExternalSessionRow,
+  ExternalSessionSource, ExternalSessionSourceSnapshot, ExternalSessionSourceView,
+} from './external-sessions.ts'
+export type {
   DirectoryFlowOwnerProps, DirectoryFlowSlotName, DirectoryPickingHooks, DirectoryPickingInjected,
   MenuOpenState, RowToast, SessionDragType, SessionRenameTarget, SessionRowOwnerProps, UseMenuOpenState, WorkspaceBrowserInjected,
   SessionRowScheduleOwnerProps,
@@ -201,6 +205,9 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   const openSession: WorkspaceBrowserInjected['open'] = (sessionId) => {
     uiWorkspace.openSession(sessionId)
   }
+  const openExternalSession: WorkspaceBrowserInjected['openExternalSession'] = (sourceId, sessionId) => (
+    uiWorkspace.sessionSources.open(sourceId, sessionId)
+  )
   // Registry-global sets as Sets, rebuilt only when the Workspace snapshot changes.
   const pinnedSet = derive(workspaces.list, snapshot => new Set<SessionId>(snapshot.pinnedSessionIds))
   const archivedSet = derive(workspaces.list, snapshot => new Set<SessionId>(snapshot.archivedSessionIds))
@@ -385,6 +392,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     // the current Session Workspace before the recent-Workspace fallback.
     startSession: (workspaceId, options) => { uiWorkspace.startSession(workspaceId, options) },
     open: openSession,
+    openExternalSession,
     searchSessions,
     searchResultLimit: sessions.searchResultLimit,
     requestSessionRename,
@@ -401,7 +409,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     closeAddWorkspace: shortcutControls.closeAdd,
     setDirectoryBusy: shortcutControls.directoryBusy,
     hooks: { workspaceActionRequest, contextMenuOpener: ctx.contextMenus.opener, directoryFlow: browserFlowSource, hostInfo,
-      headerActionCount, workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
+      headerActionCount, externalSessions: uiWorkspace.sessionSources.snapshot,
+      workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
   })
   const pickerInjected = (directoryFlow: HostObservable<boolean>) => (): WorkspacePickerInjected => ({
     createWorkspace: input => workspaces.create(input),

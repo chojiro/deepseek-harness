@@ -55,6 +55,12 @@ Hierarchy uses registered canonical paths only. It does not scan for projects or
 
 On devices without hover, expanded Workspace rows keep their menu and New Session controls visible, and archived search results keep the Unarchive control visible.
 
+### External conversation sources
+
+Client plugins can add read-only conversations from other agents with `ctx.uiWorkspace.registerSessionSource(source)`. A source supplies a stable `id`, a display `label`, an observable snapshot of rows, and an `open(id)` callback. Each row carries a source-local `id`, a title, a canonical `workspacePath`, and an optional ISO-8601 `updatedAt`. Use `ExternalSessionId`, never a native `SessionId`, for these rows. The service stores no provider data and renders no provider view by itself.
+
+Matching rows appear after the native Sessions of a Workspace in the Workspace and Workspace-tree views, newest first within each registered source. They are `treeitem`s: click, Enter, or Space calls the source's `open`, never `uiWorkspace.openSession`. Each row shows its source badge and timestamp but has no native context menu, hover action, drag, pin, archive, rename, or read-state action. External rows count toward the five-row watermark and fold with their Workspace. They are hidden by the Archived-only view and do not enter the flat list or native search. A source's loading or error snapshot never blocks the native tree. Disposing the registration removes its rows; a duplicate source id is rejected until the existing owner disposes it. Rows whose canonical path matches no registered Workspace are omitted. The source owns refreshing its data and selecting its own viewer through the layout service.
+
 ### Search
 
 The search shortcut expands a closed sidebar, including a drawer that retains its wide content, before focusing the search field.

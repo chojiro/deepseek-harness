@@ -23,6 +23,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { DraftInitializationOptions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { RowToast } from './contract/slots.ts'
+import type { ExternalSessionSource } from './external-sessions.ts'
+import { ExternalSessionSourceRegistry } from './external-sessions.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { RecentSessionViews } from './recent-views.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
@@ -40,6 +42,13 @@ export interface StartSessionOptions extends DraftInitializationOptions {
 
 /** Workspace archive and directory operations consumed by Client UI domains. */
 export interface UiWorkspace {
+  /**
+   * Register one provider-owned, read-only source of conversations for the Workspace browser.
+   * The caller owns the registration lifetime by invoking the returned disposer from its plugin effect.
+   * @param source - provider snapshot, display label, and open callback.
+   * @returns an idempotent disposer that removes this source's rows.
+   */
+  registerSessionSource(source: ExternalSessionSource): () => void
   /**
    * Select a Session and show its Conversation as one UI navigation action.
    * @param target - known Session identity or durable direct-parent subagent address to display.
@@ -184,6 +193,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   )
   private mainReference: SessionReference | undefined
   private readonly recentViews: RecentSessionViews
+  /** External read-only session sources registered by provider plugins. */
+  readonly sessionSources = new ExternalSessionSourceRegistry()
   private restorationNavigation: AbortSignal | undefined
 
   /**
@@ -219,6 +230,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         stopRecentViews()
       }
     }, 'ui-workspace: Workspace navigation policy')
+  }
+
+  registerSessionSource(source: ExternalSessionSource): () => void {
+    return this.sessionSources.register(source)
   }
 
   connectWorkspace(workspaceId: WorkspaceId, options: Pick<StartSessionOptions, 'agentPreset'> = {}): Promise<SessionId> {
