@@ -20,18 +20,18 @@
 }
 
 @media (hover: hover) {
-  .treeRow:hover .projectRow {
+  .treeRow:hover:not(:has(.treeRow:hover)) > [role='treeitem'] > .projectRow {
     background-color: var(--dsw-alias-interactive-bg-hover);
   }
 }
 
-.treeRow:focus-within .rowActions,
-.treeRow.menuOpen .rowActions {
+.treeRow:focus-within:not(:has(.treeRow:focus-within)) > .rowActions,
+.treeRow.menuOpen > .rowActions {
   display: inline-flex;
 }
 
 @media (hover: hover) {
-  .treeRow:hover .rowActions {
+  .treeRow:hover:not(:has(.treeRow:hover)) > .rowActions {
     display: inline-flex;
   }
 }
@@ -134,10 +134,6 @@
   height: 32px;
   align-items: center;
   box-sizing: border-box;
-}
-
-.projectRow .rowActions {
-  height: 20px;
 }
 
 /* Session titles share the workspace icon slot and compact label gap. */
@@ -279,30 +275,8 @@
   gap: 12px;
 }
 
-/* Keep 14px between the Session title and the first glyph, including its slot inset. */
-.sessionRow .rowActions {
-  margin-left: 1px;
-}
-
-@media (hover: hover) {
-  .projectRow:hover .rowActions,
-  .searchResultRow:hover .rowActions {
-    display: inline-flex;
-  }
-}
-
-.projectRow.menuOpen .rowActions {
-  display: inline-flex;
-}
-
 .rowQuickActions {
   display: contents;
-}
-
-/* The search heading has no trailing time cell, so the unarchive action
-   right-aligns itself. */
-.searchResultHeading .rowActions {
-  margin-left: auto;
 }
 
 .rowResting {
@@ -326,46 +300,45 @@
     background-color: var(--dsw-alias-interactive-bg-hover);
   }
 
-  .sessionRow:hover .rowActions,
-  .sessionRow.menuOpen .rowActions,
-  :global(html[data-input-modality='keyboard']) .sessionRow:focus-within .rowActions {
-    display: inline-flex;
-  }
-
   .sessionRow:hover .rowResting,
-  .sessionRow.menuOpen .rowResting,
-  :global(html[data-input-modality='keyboard']) .sessionRow:focus-within .rowResting {
+  .treeRow.menuOpen > [role='treeitem'] > .sessionRow .rowResting,
+  :global(html[data-input-modality='keyboard'])
+    .treeRow:focus-within:not(:has(.treeRow:focus-within))
+    > [role='treeitem']
+    > .sessionRow
+    .rowResting {
     display: none;
   }
 
   .sessionRow:hover .title,
-  .sessionRow.menuOpen .title {
+  .treeRow.menuOpen > [role='treeitem'] > .sessionRow .title {
     text-overflow: clip;
   }
 }
 
 @media (hover: none) {
-  .projectRow .rowActions,
-  .searchResultRow .rowActions,
-  .sessionRow .rowActions {
+  .treeRow > .rowActions {
     display: inline-flex;
   }
 
   /* Only update timestamps disappear; pending-interaction labels remain visible. */
   .sessionRow .timestamp,
-  .sessionRow:has(.pinnedAction) .pinIndicator,
-  .projectRow[aria-expanded='false'] .rowActions {
+  .sessionRow:has(.pinnedAction) .pinIndicator {
+    display: none;
+  }
+
+  .treeRow:has(> [role='treeitem'][aria-expanded='false']) > .rowActions {
     display: none;
   }
 
   /* Entries and direct fallbacks have no box beside More, except for Unpin.
      The renderer's item anchors retain their inline display: contents. */
-  .sessionRow .rowQuickActions > [data-slot] > *,
-  .sessionRow .rowQuickActions > [data-slot] > [data-slot-item] > * {
+  .treeRow > .rowActions .rowQuickActions > [data-slot] > *,
+  .treeRow > .rowActions .rowQuickActions > [data-slot] > [data-slot-item] > * {
     display: var(--workspace-touch-action-display, none);
   }
 
-  .sessionRow .pinnedAction {
+  .treeRow > .rowActions .pinnedAction {
     --workspace-touch-action-display: inline-flex;
     /* Keep More aligned across rows. Tab order remains More, then Unpin. */
     order: -1;
@@ -374,8 +347,8 @@
 
 /* An open row menu pins the hover affordances (figma: the row keeps its
    hover fill while its dropdown is up). */
-.projectRow.menuOpen,
-.sessionRow.menuOpen {
+.treeRow.menuOpen > [role='treeitem'] > .projectRow,
+.treeRow.menuOpen > [role='treeitem'] > .sessionRow {
   background-color: var(--dsw-alias-interactive-bg-hover);
 }
 
