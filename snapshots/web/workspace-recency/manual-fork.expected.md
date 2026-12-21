@@ -1,7 +1,8 @@
-- tree "Sessions":
-  - treeitem "{{workspace}}" [expanded]
-  - treeitem "New Session" [selected]
-  - treeitem "Newest conversation"
-  - treeitem "Middle conversation (1)"
-  - treeitem "Middle conversation"
-  - treeitem "Oldest conversation"
+- navigation "Sessions":
+  - tree "Sessions":
+    - treeitem "{{workspace}}" [expanded]
+    - treeitem "New Session" [selected]
+    - treeitem "Newest conversation"
+    - treeitem "Middle conversation (1)"
+    - treeitem "Middle conversation"
+    - treeitem "Oldest conversation"
