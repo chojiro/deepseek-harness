@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Use the bash tool to
+  - text: Use the bash tool to
   - text: Standard mode
   - button "Session panel"
   - button "More actions"

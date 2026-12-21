@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Load the editing-cordis-compositions ski
+  - text: Load the editing-cordis-compositions ski
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"

@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Begin your reply with the
+  - text: Begin your reply with the
   - text: Standard mode
   - button "Session panel"
   - button "More actions"

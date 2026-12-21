@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Reply exactly CHAT_PRESET_REQUEST_OK and
+  - text: Reply exactly CHAT_PRESET_REQUEST_OK and
   - text: Chat mode
   - button "Session panel"
   - button "More actions"

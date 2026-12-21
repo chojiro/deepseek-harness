@@ -1,7 +1,7 @@
 ## Collapsed
 
 - banner:
-  - navigation "Session hierarchy": {{workspace}}
+  - text: {{workspace}}
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
@@ -32,7 +32,7 @@
 ## Expanded
 
 - banner:
-  - navigation "Session hierarchy": {{workspace}}
+  - text: {{workspace}}
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
@@ -67,7 +67,7 @@
 ## Trajectory
 
 - banner:
-  - navigation "Session hierarchy": {{workspace}}
+  - text: {{workspace}}
   - button "Session panel" [disabled]
   - button "More actions"
   - button "Open right sidebar"

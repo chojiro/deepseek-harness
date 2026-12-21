@@ -1,4 +1,4 @@
-- navigation "Session hierarchy": Seeded turn
+- text: Seeded turn
 - text: Minimal mode
 - button "Session panel"
 - button "More actions"

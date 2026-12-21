@@ -291,7 +291,7 @@ it('overlays the conversation and closes after navigation without losing its sid
       await page.getByRole('treeitem').filter({ has: page.getByText('Drawer navigation', { exact: true }) }).tap()
       await assertMaskFade(frame, 1, 0)
       await drawer.waitFor({ state: 'hidden' })
-      await page.getByRole('navigation', { name: 'Session hierarchy' }).getByText('Drawer navigation', { exact: true }).waitFor()
+      await page.locator('[data-session-hierarchy]').getByText('Drawer navigation', { exact: true }).waitFor()
       const chatTab = page.getByRole('tab', { name: 'Chat', exact: true })
       const tabInset = () => chatTab.evaluate((tab) => {
         const label = document.createRange()

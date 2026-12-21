@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Use web_search once with queries
+  - text: Use web_search once with queries
   - text: Standard mode
   - button "Session panel"
   - button "More actions"

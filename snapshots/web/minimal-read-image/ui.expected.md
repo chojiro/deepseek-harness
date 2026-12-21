@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Use read_image to inspect red.png.
+  - text: Use read_image to inspect red.png.
   - text: Minimal mode
   - button "Session panel"
   - button "More actions"

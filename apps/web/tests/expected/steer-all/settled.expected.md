@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Use the ask_user_question tool to
+  - text: Use the ask_user_question tool to
   - text: Standard mode
   - button "Session panel"
   - button "More actions"

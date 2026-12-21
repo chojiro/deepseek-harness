@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Delegate a background job.
+  - text: Delegate a background job.
   - button "Session panel Subagents 1, Background jobs 1"
   - button "More actions"
   - button "Open right sidebar"

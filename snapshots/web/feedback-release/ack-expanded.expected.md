@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Reply with the single word
+  - text: Reply with the single word
   - text: Standard mode
   - button "Session panel"
   - button "More actions"

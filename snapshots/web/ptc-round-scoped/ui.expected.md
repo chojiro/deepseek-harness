@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": "Using ONE run_code program: run"
+  - text: "Using ONE run_code program: run"
   - text: PTC mode
   - button "Session panel"
   - button "More actions"

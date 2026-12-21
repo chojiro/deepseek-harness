@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Read the attached file with
+  - text: Read the attached file with
   - text: Standard mode
   - button "Session panel"
   - button "More actions"
