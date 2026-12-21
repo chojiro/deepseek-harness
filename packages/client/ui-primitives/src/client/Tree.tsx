@@ -276,10 +276,12 @@ export function TreeItem({
           if (!event.defaultPrevented) handleClick(event)
         }}
         onFocus={(event) => {
+          if (event.target !== event.currentTarget) return
           externalFocus?.(event)
           tree.setActiveKey(itemKey)
         }}
         onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return
           externalKeyDown?.(event)
           if (!event.defaultPrevented) handleKeyDown(event)
         }}

@@ -88,6 +88,38 @@ describe('TreeView and TreeItem', () => {
     expect(onActivate).toHaveBeenCalledWith('session:one')
   })
 
+  it('keeps the tab stop on a directly focused child instead of its parent', () => {
+    render(<MockTree />)
+    const workspace = screen.getByRole('treeitem', { name: 'alpha' })
+    const one = screen.getByRole('treeitem', { name: 'one' })
+    expect(one.tabIndex).toBe(0)
+    fireEvent.focusIn(one)
+    expect(one.tabIndex).toBe(0)
+    expect(workspace.tabIndex).toBe(-1)
+  })
+
+  it('does not run a parent key handler for a child key event', () => {
+    const parentKeyDown = vi.fn()
+    render(
+      <TreeView label="Ownership">
+        <TreeItem
+          itemKey="parent"
+          label="parent"
+          expanded
+          itemAttributes={{ onKeyDown: parentKeyDown }}
+        >
+          <TreeItem itemKey="child" label="child" />
+        </TreeItem>
+      </TreeView>,
+    )
+    const parent = screen.getByRole('treeitem', { name: 'parent' })
+    const child = screen.getByRole('treeitem', { name: 'child' })
+    fireEvent.keyDown(child, { key: 'F10', shiftKey: true })
+    expect(parentKeyDown).not.toHaveBeenCalled()
+    fireEvent.keyDown(parent, { key: 'F10', shiftKey: true })
+    expect(parentKeyDown).toHaveBeenCalledOnce()
+  })
+
   it('keeps actions and descendant rows from activating their parent row', () => {
     const onActivate = vi.fn()
     render(<MockTree onActivate={onActivate} />)

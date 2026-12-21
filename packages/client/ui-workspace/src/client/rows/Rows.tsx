@@ -371,16 +371,13 @@ function sessionStatuses(
   return [{ state: 'idle', label: t('status.idle') }]
 }
 
-/** Primary status dot plus every status's screen-reader label, shared by the search and session rows. */
-function SessionStatusDots({ statuses }: { statuses: readonly [SessionStatus, ...SessionStatus[]] }) {
-  return (
-    <>
-      <StateDot state={statuses[0].state} />
-      {statuses.map(status => (
-        <span className={css.visuallyHidden} key={status.label}>{status.label}</span>
-      ))}
-    </>
-  )
+function describeStatuses(statuses: readonly SessionStatus[]): string {
+  return statuses.map(status => status.label).join(', ')
+}
+
+/** Primary status dot, shared by the search and session rows. */
+function SessionStatusDot({ statuses }: { statuses: readonly [SessionStatus, ...SessionStatus[]] }) {
+  return <StateDot state={statuses[0].state} />
 }
 
 /** Non-interactive pinned-row marker; the enclosing row remains the only action. */
@@ -460,6 +457,9 @@ export function SearchResultItem({
   const canUnarchive = useSessionAccess(result.id, 'workspace/unarchiveSession')
   const statuses = sessionStatuses(result, t)
   const primaryStatus = statuses[0]
+  const statusDescription = !result.archived && primaryStatus.state !== 'idle'
+    ? describeStatuses(statuses)
+    : undefined
   const activate = useCallback(() => { onOpen(result.id) }, [onOpen, result.id])
   return (
     <TreeItem
@@ -475,7 +475,7 @@ export function SearchResultItem({
                 archived look. */}
             <span className={css.slot} aria-hidden="true">
               {!result.archived && primaryStatus.state !== 'idle' && (
-                <SessionStatusDots statuses={statuses} />
+                <SessionStatusDot statuses={statuses} />
               )}
             </span>
             <span className={css.searchResultTitle}>{result.title || t('session.untitled')}</span>
@@ -505,7 +505,11 @@ export function SearchResultItem({
       selected={selected}
       onActivate={activate}
       rowAttributes={{ 'data-row-key': `search:${result.id}` }}
-      itemAttributes={{ ...(result.archived ? { 'aria-description': t('toast.archivedNotOpenable') } : {}) }}
+      itemAttributes={{
+        ...(result.archived
+          ? { 'aria-description': t('toast.archivedNotOpenable') }
+          : statusDescription === undefined ? {} : { 'aria-description': statusDescription }),
+      }}
     />
   )
 }
@@ -570,6 +574,9 @@ export function SessionNodeItem({
   const statuses = sessionStatuses(node, t)
   const primaryStatus = statuses[0]
   const showStatus = primaryStatus.state !== 'idle'
+  const statusDescription = !row.archived && !row.blank && showStatus
+    ? describeStatuses(statuses)
+    : undefined
   // Archived rows hold their in-place grayed slot, so manual reorder cannot
   // move them. Pinned rows drag within the pinned block: the browser gates
   // their drop targets to fellow pinned rows.
@@ -614,9 +621,11 @@ export function SessionNodeItem({
       rowRef={rowRef}
       className={clsx(
         css.treeRow, menuOpen && css.menuOpen, row.archived && css.archived,
+      )}
+      labelClassName={clsx(
+        css.sessionRow, selected && css.selected, row.archived && css.archived,
         drag?.marker === 'before' && css.dropBefore, drag?.marker === 'after' && css.dropAfter,
       )}
-      labelClassName={clsx(css.sessionRow, selected && css.selected, row.archived && css.archived)}
       labelAttributes={{
         draggable,
         onDragOver: drag === undefined
@@ -659,7 +668,7 @@ export function SessionNodeItem({
               status stays on the hover card only. */}
           <span className={css.slot} aria-hidden="true">
             {!row.archived && !row.blank && (showStatus
-              ? <SessionStatusDots statuses={statuses} />
+              ? <SessionStatusDot statuses={statuses} />
               : renderSlot('sidebar.session.row.leading', { sessionId: node.id }))}
           </span>
           <MarqueeText
@@ -707,7 +716,9 @@ export function SessionNodeItem({
       }}
       itemAttributes={{
         ...getTriggerProps(row.blank ? undefined : { kind: 'session', value: { sessionId: node.id, displayTitle: row.title } }, undefined, menuOpener),
-        ...(row.archived ? { 'aria-description': t('toast.archivedNotOpenable') } : {}),
+        ...(row.archived
+          ? { 'aria-description': t('toast.archivedNotOpenable') }
+          : statusDescription === undefined ? {} : { 'aria-description': statusDescription }),
       }}
     />
   )

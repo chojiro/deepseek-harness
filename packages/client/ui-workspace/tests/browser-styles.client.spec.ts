@@ -38,7 +38,7 @@ describe('WorkspaceBrowser.module.css list', () => {
     const touch = /@media \(hover: none\) \{([\s\S]*?)\n\}/.exec(rowsCss)?.[1]
     expect(touch).toContain('.sessionRow .timestamp')
     expect(touch).not.toMatch(/\.sessionRow(?:\.selected)? \.time[\s,{]/)
-    expect(rowDeclarations('.sessionRow .pinnedAction')?.get('order')).toBe('-1')
+    expect(rowDeclarations('.treeRow > .rowActions .pinnedAction')?.get('order')).toBe('-1')
   })
 
   const root = declarations('.root')
