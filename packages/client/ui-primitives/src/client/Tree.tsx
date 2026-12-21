@@ -29,6 +29,7 @@ const TreeItemPlacementContext = createContext<TreeItemPlacement>({ level: 1 })
 
 function treeItems(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))
+    .filter(item => item.closest('[aria-hidden="true"], [inert]') === null)
 }
 
 /** Props for the tree container. */

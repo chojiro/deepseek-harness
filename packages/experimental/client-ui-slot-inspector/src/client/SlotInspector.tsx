@@ -463,6 +463,7 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
   const [treeWidth, setTreeWidth] = useState(56)
   const [highlighter] = useState(() => new SlotHighlightController())
   const [overlay] = useState(() => new SlotOverlayController())
+  const rootRef = useRef<HTMLElement>(null)
   const selectTargetRef = useRef<(target: SlotTarget, flash: boolean) => void>(() => undefined)
   const focusedSelection = useRef<string | undefined>(undefined)
   const drag = useRef<{ pointerId: number } | undefined>(undefined)
@@ -562,7 +563,8 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
       return
     }
     if (focusedSelection.current === selected) return
-    const row = Array.from(document.querySelectorAll<HTMLElement>('[data-slot-tree-key]'))
+    const root = rootRef.current
+    const row = root === null ? undefined : Array.from(root.querySelectorAll<HTMLElement>('[data-slot-tree-key]'))
       .find(element => element.dataset.slotTreeKey === selected)
     if (row === undefined) return
     focusedSelection.current = selected
@@ -651,9 +653,21 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
   if (picking) statusText = props.t('picker.instructions')
   else if (selectedTarget !== undefined && selectedOccurrences.length === 0) statusText = props.t('status.notMounted')
   const visibleSelection = selected !== undefined && rows.some(row => row.key === selected) ? selected : undefined
+  const rowPositions = new Map<string, { pos: number; size: number }>()
+  const siblingGroups = new Map<string, string[]>()
+  for (const row of rows) {
+    const groupKey = `${String(row.depth)}:${model.parents.get(row.key) ?? ''}`
+    const siblings = siblingGroups.get(groupKey)
+    if (siblings === undefined) siblingGroups.set(groupKey, [row.key])
+    else siblings.push(row.key)
+  }
+  for (const keys of siblingGroups.values()) {
+    keys.forEach((key, index) => { rowPositions.set(key, { pos: index + 1, size: keys.length }) })
+  }
 
   return (
     <section
+      ref={rootRef}
       className={css.root}
       data-slot-inspector-panel=""
       aria-label={props.t('tab.title')}
@@ -690,7 +704,7 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
               ? <div className={css.empty}>{props.t('tree.empty')}</div>
               : (
                 <TreeView className={css.tree} label={props.t('tree.label')} defaultActiveKey={visibleSelection}>
-                  {rows.map((row, index) => {
+                  {rows.map((row) => {
                     const { node } = row
                     const hasChildren = node.children.length > 0
                     const open = expanded.has(row.key)
@@ -726,8 +740,8 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
                         className={css.treeRow}
                         labelClassName={css.row}
                         level={row.depth + 1}
-                        posInSet={index + 1}
-                        setSize={rows.length}
+                        posInSet={rowPositions.get(row.key)?.pos}
+                        setSize={rowPositions.get(row.key)?.size}
                         selected={selected === row.key}
                         expanded={hasChildren ? open : undefined}
                         onToggle={hasChildren ? toggleRow : undefined}

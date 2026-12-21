@@ -638,30 +638,30 @@ function SessionTree({
               />
             )
           })}
-          {collapsed.hiddenCount > 0 && (
-            <button
-              type="button"
-              className={css.sessionOverflowButton}
-              data-row-key={`overflow:${group.key}`}
-              aria-expanded={sessionsExpanded}
-              onClick={() => {
-                if (sessionsExpanded) {
-                  dropWatermarks(key => key === group.key)
-                  return
-                }
-                setStoredWatermarks(marks => ({
-                  ...marks,
-                  [group.key]: visible.hiddenCount <= SESSION_WATERMARK_BASE ? Infinity : watermark + SESSION_WATERMARK_BASE,
-                }))
-                setWatermarkMotionKey(key => key + 1)
-              }}
-            >
-              {sessionsExpanded
-                ? t('sessions.collapse')
-                : t('sessions.expand', { n: visible.hiddenCount })}
-            </button>
-          )}
         </GroupProjectRow>
+        {collapsed.hiddenCount > 0 && (
+          <button
+            type="button"
+            className={css.sessionOverflowButton}
+            data-row-key={`overflow:${group.key}`}
+            aria-expanded={sessionsExpanded}
+            onClick={() => {
+              if (sessionsExpanded) {
+                dropWatermarks(key => key === group.key)
+                return
+              }
+              setStoredWatermarks(marks => ({
+                ...marks,
+                [group.key]: visible.hiddenCount <= SESSION_WATERMARK_BASE ? Infinity : watermark + SESSION_WATERMARK_BASE,
+              }))
+              setWatermarkMotionKey(key => key + 1)
+            }}
+          >
+            {sessionsExpanded
+              ? t('sessions.collapse')
+              : t('sessions.expand', { n: visible.hiddenCount })}
+          </button>
+        )}
       </div>
     )
   }

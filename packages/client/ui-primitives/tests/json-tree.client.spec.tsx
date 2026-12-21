@@ -74,10 +74,10 @@ describe('JsonTree', () => {
     readValue.mockClear()
 
     fireEvent.mouseOver(rows[0] as HTMLElement)
-    expect(within(rows[0] as HTMLElement).getByRole('button', { name: 'Copy pretty JSON' })).toBeTruthy()
+    expect(within((rows[0] as HTMLElement).parentElement!).getByRole('button', { name: 'Copy pretty JSON' })).toBeTruthy()
     fireEvent.mouseOver(rows[1] as HTMLElement)
-    expect(within(rows[0] as HTMLElement).queryByRole('button', { name: 'Copy pretty JSON' })).toBeNull()
-    expect(within(rows[1] as HTMLElement).getByRole('button', { name: 'Copy pretty JSON' })).toBeTruthy()
+    expect(within((rows[0] as HTMLElement).parentElement!).queryByRole('button', { name: 'Copy pretty JSON' })).toBeNull()
+    expect(within((rows[1] as HTMLElement).parentElement!).getByRole('button', { name: 'Copy pretty JSON' })).toBeTruthy()
     expect(readValue).not.toHaveBeenCalled()
   })
 
@@ -97,7 +97,7 @@ describe('JsonTree', () => {
       return new DOMRect(0, this === clip ? 100 : rawTop, 200, 140)
     })
     const rows = within(screen.getByRole('tree')).getAllByRole('treeitem')
-    fireEvent.click(within(rows[0] as HTMLElement).getByRole('button', { name: 'Expand JSON node' }))
+    fireEvent.click(rows[0] as HTMLElement)
     const raw = rows[0]?.querySelector('pre') as HTMLPreElement
     expect(raw.textContent).toBe('raw\ntext')
     expect(raw.style.maxHeight).toBe('78px')
@@ -109,13 +109,13 @@ describe('JsonTree', () => {
     rawTop = 300
     fireEvent.resize(window)
     expect(raw.style.maxHeight).toBe('16px')
-    fireEvent.click(within(rows[0] as HTMLElement).getByRole('button', { name: 'Collapse JSON node' }))
+    fireEvent.click(rows[0] as HTMLElement)
     expect(raw.isConnected).toBe(false)
     rawTop = 100
     fireEvent.scroll(clip)
     expect(raw.style.maxHeight).toBe('16px')
 
-    fireEvent.click(within(rows[1] as HTMLElement).getByRole('button', { name: 'Expand JSON node' }))
+    fireEvent.click(rows[1] as HTMLElement)
     expect(rows[1]?.querySelector('pre')?.nextElementSibling?.textContent).not.toBe(',')
   })
 
@@ -155,8 +155,8 @@ describe('JsonTree', () => {
     const original = `  leading spaces\n\t"quoted" \\${'long'.repeat(100)}\nlast line\n`
     render(<JsonTree data={{ first: original, second: original }} stringWrapping={stringWrapping} />)
     const [first, second] = within(screen.getByRole('tree')).getAllByRole('treeitem')
-    const a = within(first as HTMLElement)
-    const b = within(second as HTMLElement)
+    const a = within((first as HTMLElement).parentElement!)
+    const b = within((second as HTMLElement).parentElement!)
     fireEvent.click(a.getByRole('button', { name: 'Expand JSON node' }))
     fireEvent.click(b.getByRole('button', { name: 'Expand JSON node' }))
     expect(a.getByRole('button', { name: 'Wrap lines' }).getAttribute('aria-pressed')).toBe('false')
@@ -200,14 +200,13 @@ describe('JsonTree', () => {
     expect(rows[0]?.textContent).toBe('nested:{answer: 42},')
     expect(rows[1]?.textContent).toBe('list:["alpha", "beta"]')
 
-    const expanders = within(tree).getAllByRole('button', { name: 'Expand JSON node' })
-    expect(expanders[0]?.tabIndex).toBe(0)
-    expect(expanders[1]?.tabIndex).toBe(-1)
+    expect(rows[0]?.tabIndex).toBe(0)
+    expect(rows[1]?.tabIndex).toBe(-1)
 
-    fireEvent.click(expanders[0] as HTMLElement)
+    fireEvent.keyDown(rows[0] as HTMLElement, { key: 'Enter' })
     expect(within(tree).getAllByRole('treeitem')).toHaveLength(3)
     expect(screen.getByText('answer:')).toBeDefined()
-    expect(within(tree).getByRole('button', { name: 'Collapse JSON node' })).toBeDefined()
+    expect(within(tree).getAllByRole('treeitem')[0]?.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('moves the single tab stop between visible expanders with arrow keys', () => {
@@ -222,8 +221,11 @@ describe('JsonTree', () => {
     )
 
     const tree = screen.getByRole('tree', { name: 'JSON' })
-    const root = within(tree).getByRole('button', { name: 'Collapse JSON node' })
-    const children = within(tree).getAllByRole('button', { name: 'Expand JSON node' })
+    const rows = within(tree).getAllByRole('treeitem')
+    const root = rows[0]!
+    const first = rows[1]
+    const second = rows[2]
+    const children = [first, second]
 
     expect(root.tabIndex).toBe(0)
     fireEvent.keyDown(root, { key: 'ArrowDown' })
@@ -247,7 +249,7 @@ describe('JsonTree', () => {
     render(<JsonTree data={{ list: [{ value: 'x' }, 'tail'] }} />)
 
     const tree = screen.getByRole('tree')
-    fireEvent.click(within(tree).getByRole('button', { name: 'Expand JSON node' }))
+    fireEvent.click(within(tree).getAllByRole('treeitem')[0] as HTMLElement)
     const arrayRow = within(tree).getAllByRole('treeitem')
       .find(row => row.textContent?.startsWith('0:'))
     expect(arrayRow).toBeDefined()
@@ -336,7 +338,7 @@ describe('JsonTree', () => {
     const first = render(<JsonTree data={['plain', { nested: true }]} />)
     const tree = screen.getByRole('tree')
     expect(tree.textContent).toContain('0:"plain"')
-    expect(within(tree).getByRole('button', { name: 'Expand JSON node' }).tabIndex).toBe(0)
+    expect(within(tree).getAllByRole('treeitem')[1]?.tabIndex).toBe(0)
     first.unmount()
 
     render(<JsonTree expandTopLevel={false} data={{}} />)
@@ -434,7 +436,7 @@ describe('JsonTree', () => {
 
     fireEvent.mouseOver(firstRow)
     const copyButton = screen.getByRole('button', { name: 'Copy pretty JSON' })
-    expect(firstRow.contains(copyButton)).toBe(true)
+    expect(firstRow.parentElement?.contains(copyButton)).toBe(true)
     fireEvent.mouseOver(copyButton)
     expect(screen.getByRole('button', { name: 'Copy pretty JSON' })).toBeDefined()
     fireEvent.mouseOver(firstRow)

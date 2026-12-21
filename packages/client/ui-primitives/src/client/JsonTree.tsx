@@ -2,13 +2,13 @@ import clsx from 'clsx'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type {
   CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   ReactNode,
 } from 'react'
 import { IconCheckOutlineRegular, IconCopyOutlineRegular, IconWrapLinesOutlineRegular } from './icons/index.tsx'
 import { Menu } from './Menu.tsx'
 import type { MenuEntry } from './Menu.tsx'
+import { TreeItem, TreeView } from './Tree.tsx'
 import css from './JsonTree.module.css'
 
 const OBJECT_PREVIEW_LIMIT = 4
@@ -279,39 +279,16 @@ function pathId(path: JsonPath): string {
   )).join('/')
 }
 
-function claimFocus(button: HTMLElement): void {
-  button.focus()
-}
-
-function moveFocus(button: HTMLElement, direction: -1 | 1): void {
-  const tree = button.closest<HTMLElement>('[role="tree"]')
-  /* v8 ignore next -- JsonTree attaches expander handlers only beneath its owning role=tree. */
-  if (tree === null) return
-  const expanders = Array.from(tree.querySelectorAll<HTMLElement>('[data-json-expander]'))
-  const current = expanders.indexOf(button)
-  /* v8 ignore next -- the current expander is a member of the queried non-empty set. */
-  if (current < 0 || expanders.length === 0) return
-  const next = (current + direction + expanders.length) % expanders.length
-  const nextExpander = expanders[next]
-  /* v8 ignore next -- modulo over the non-empty expander set always resolves a member. */
-  if (nextExpander !== undefined) claimFocus(nextExpander)
-}
-
 function NodeField({
   field,
   expandable,
-  onToggle,
 }: {
   field: string | undefined
   expandable: boolean
-  onToggle: () => void
 }) {
   if (field === undefined) return null
   return (
-    <span
-      className={clsx(css.label, expandable && css.clickableLabel)}
-      onClick={expandable ? onToggle : undefined}
-    >
+    <span className={clsx(css.label, expandable && css.clickableLabel)}>
       {fieldText(field)}:
     </span>
   )
@@ -324,28 +301,32 @@ interface JsonTreeNodeProps {
   initialExpanded: boolean
   labels: JsonTreeLabels
   lastElement: boolean
-  onClaimTabStop: (id: string) => void
   onRowHover: (row: HTMLElement, target: RowTarget) => void
   path: JsonPath
   renderCopy: ((target: RowTarget, persistent?: boolean) => ReactNode) | undefined
-  tabStopId: string | null
   value: unknown
 }
 
 function JsonString({
+  itemKey,
   collapsedStringLines,
   stringWrapping,
   field,
   labels,
   lastElement,
+  onRowHover,
+  path,
   renderCopy,
   value,
 }: {
+  itemKey: string
   collapsedStringLines: number
   stringWrapping: JsonTreeProps['stringWrapping']
   field: string | undefined
   labels: JsonTreeLabels
   lastElement: boolean
+  onRowHover: (row: HTMLElement, target: RowTarget) => void
+  path: JsonPath
   renderCopy: ((persistent?: boolean) => ReactNode) | undefined
   value: string
 }) {
@@ -355,6 +336,15 @@ function JsonString({
   const [expanded, setExpanded] = useState(false)
   const [wrapped, setWrapped] = useState(false)
   const [truncated, setTruncated] = useState(false)
+  const toggle = useCallback(() => { setExpanded(current => !current) }, [])
+  const expand = useCallback(() => {
+    setWrapped(stringWrapping?.getDefault() ?? false)
+    setExpanded(true)
+  }, [stringWrapping])
+  const handleHover = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    event.stopPropagation()
+    onRowHover(event.currentTarget, { path, value })
+  }, [onRowHover, path, value])
 
   useLayoutEffect(() => {
     if (expanded) return
@@ -406,9 +396,9 @@ function JsonString({
     }
   }, [expanded, value])
 
-  if (expanded) {
-    const fieldId = `${contentsId}-field`
-    return (
+  const fieldId = `${contentsId}-field`
+  const label = expanded
+    ? (
       <div className={css.stringField} data-expanded>
         {field !== undefined && <span id={fieldId} className={css.label}>{fieldText(field)}:</span>}
         <pre
@@ -416,76 +406,26 @@ function JsonString({
           id={contentsId}
           className={css.stringRaw}
           data-wrap={wrapped}
-          tabIndex={0}
           aria-labelledby={field === undefined ? undefined : fieldId}
         >
           {value}
         </pre>
         {!lastElement && <span className={css.punctuation}>,</span>}
-        <div className={css.stringActions}>
-          {stringWrapping !== undefined && (
-            <button
-              type="button"
-              className={css.actionButton}
-              aria-label={stringWrapping.label}
-              title={stringWrapping.label}
-              aria-pressed={wrapped}
-              aria-controls={contentsId}
-              onClick={() => {
-                const next = !wrapped
-                setWrapped(next)
-                stringWrapping.setDefault(next)
-              }}
-            >
-              <IconWrapLinesOutlineRegular size={12} />
-            </button>
-          )}
-          <button
-            type="button"
-            className={css.actionButton}
-            aria-label={labels.collapseNode}
-            title={labels.collapseNode}
-            aria-expanded
-            aria-controls={contentsId}
-            onClick={() => { setExpanded(false) }}
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M9.5 1.5V6.5H14.5M1.5 9.5H6.5V14.5" />
-            </svg>
-          </button>
-          {renderCopy?.(true)}
-        </div>
       </div>
     )
-  }
-
-  return (
-    <>
-      {renderCopy?.()}
+    : (
       <span className={css.stringField} data-expanded={expanded}>
         <span ref={contentRef} id={contentsId} className={css.stringText}>
           {truncated && (
             <span className={css.stringToggleSlot}>
-              <button
-                type="button"
+              <span
                 className={css.stringToggle}
-                aria-label={labels.expandNode}
-                aria-expanded={false}
-                aria-controls={contentsId}
-                onClick={() => {
-                  setWrapped(stringWrapping?.getDefault() ?? false)
-                  setExpanded(true)
-                }}
+                aria-hidden="true"
+                data-tree-local-action=""
+                onClick={expand}
               >
                 <span aria-hidden="true">…</span>{labels.expandNode}
-              </button>
+              </span>
             </span>
           )}
           {field !== undefined && <span className={css.label}>{fieldText(field)}:</span>}
@@ -493,7 +433,76 @@ function JsonString({
           {!lastElement && <span className={css.punctuation}>,</span>}
         </span>
       </span>
+    )
+  const actions = (
+    <>
+      {expanded && stringWrapping !== undefined && (
+        <button
+          type="button"
+          className={css.actionButton}
+          aria-label={stringWrapping.label}
+          title={stringWrapping.label}
+          aria-pressed={wrapped}
+          aria-controls={contentsId}
+          onClick={() => {
+            const next = !wrapped
+            setWrapped(next)
+            stringWrapping.setDefault(next)
+          }}
+        >
+          <IconWrapLinesOutlineRegular size={12} />
+        </button>
+      )}
+      {expanded && (
+        <button
+          type="button"
+          className={css.actionButton}
+          aria-label={labels.collapseNode}
+          title={labels.collapseNode}
+          aria-expanded
+          aria-controls={contentsId}
+          onClick={toggle}
+        >
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M9.5 1.5V6.5H14.5M1.5 9.5H6.5V14.5" />
+          </svg>
+        </button>
+      )}
+      {!expanded && truncated && (
+        <button
+          type="button"
+          className={css.actionButton}
+          aria-label={labels.expandNode}
+          aria-expanded={false}
+          aria-controls={contentsId}
+          onClick={expand}
+        >
+          <span aria-hidden="true">…</span>{labels.expandNode}
+        </button>
+      )}
+      {renderCopy?.(expanded)}
     </>
+  )
+
+  return (
+    <TreeItem
+      itemKey={itemKey}
+      className={css.treeRow}
+      labelClassName={css.row}
+      actionsClassName={css.stringActions}
+      label={label}
+      actions={actions}
+      expanded={expanded}
+      onToggle={truncated || expanded ? toggle : undefined}
+      rowAttributes={{ onMouseOver: handleHover }}
+    />
   )
 }
 
@@ -504,15 +513,11 @@ function JsonTreeNode({
   initialExpanded,
   labels,
   lastElement,
-  onClaimTabStop,
   onRowHover,
   path,
   renderCopy,
-  tabStopId,
   value,
 }: JsonTreeNodeProps) {
-  const contentsId = useId()
-  const expanderRef = useRef<HTMLSpanElement>(null)
   const [expanded, setExpanded] = useState(initialExpanded)
   const nodeId = pathId(path)
   const container = isExpandableValue(value)
@@ -521,118 +526,127 @@ function JsonTreeNode({
 
   const toggle = useCallback(() => {
     setExpanded(current => !current)
-    claimFocus(expanderRef.current as HTMLSpanElement)
   }, [])
 
   const renderStringCopy = useCallback((persistent?: boolean) => renderCopy?.({ path, value }, persistent),
     [path, renderCopy, value])
 
-  const onExpanderKeyDown = (event: ReactKeyboardEvent<HTMLSpanElement>) => {
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      event.preventDefault()
-      setExpanded(event.key === 'ArrowRight')
-      return
-    }
-    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-      event.preventDefault()
-      moveFocus(event.currentTarget, event.key === 'ArrowUp' ? -1 : 1)
-    }
-  }
-
-  const row = (children: ReactNode, ariaExpanded?: boolean) => (
-    <div
-      className={css.row}
-      role="treeitem"
-      aria-expanded={ariaExpanded}
-      onMouseOver={(event) => {
-        event.stopPropagation()
-        onRowHover(event.currentTarget, { path, value })
-      }}
-    >
-      {typeof value !== 'string' && renderCopy?.({ path, value })}
-      {children}
-    </div>
-  )
+  const handleHover = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    event.stopPropagation()
+    onRowHover(event.currentTarget, { path, value })
+  }, [onRowHover, path, value])
 
   if (typeof value === 'string') {
-    return row(
+    return (
       <JsonString
+        itemKey={nodeId}
         collapsedStringLines={collapsedStringLines}
         stringWrapping={stringWrapping}
         field={field}
         value={value}
         labels={labels}
         lastElement={lastElement}
+        onRowHover={onRowHover}
+        path={path}
         renderCopy={renderCopy === undefined ? undefined : renderStringCopy}
-      />,
+      />
     )
   }
 
+  const actions = renderCopy?.({ path, value })
   if (!container) {
-    return row((
-      <>
-        <NodeField field={field} expandable={false} onToggle={toggle} />
-        {primitiveValue(value)}
-        {!lastElement && <span className={css.punctuation}>,</span>}
-      </>
-    ))
+    return (
+      <TreeItem
+        itemKey={nodeId}
+        className={css.treeRow}
+        labelClassName={css.row}
+        actionsClassName={css.copySlot}
+        actions={actions}
+        label={(
+          <>
+            <NodeField field={field} expandable={false} />
+            {primitiveValue(value)}
+            {!lastElement && <span className={css.punctuation}>,</span>}
+          </>
+        )}
+        rowAttributes={{ onMouseOver: handleHover }}
+      />
+    )
   }
 
   const [open, close] = bracketOf(value)
   if (!expandable) {
-    return row((
-      <>
-        <NodeField field={field} expandable={false} onToggle={toggle} />
-        <span className={css.punctuation}>{open}</span>
-        <span className={css.punctuation}>{close}</span>
-        {!lastElement && <span className={css.punctuation}>,</span>}
-      </>
-    ))
+    return (
+      <TreeItem
+        itemKey={nodeId}
+        className={css.treeRow}
+        labelClassName={css.row}
+        actionsClassName={css.copySlot}
+        actions={actions}
+        label={(
+          <>
+            <NodeField field={field} expandable={false} />
+            <span className={css.punctuation}>{open}</span>
+            <span className={css.punctuation}>{close}</span>
+            {!lastElement && <span className={css.punctuation}>,</span>}
+          </>
+        )}
+        rowAttributes={{ onMouseOver: handleHover }}
+      />
+    )
   }
 
-  return row((
-    <>
-      <span
-        ref={expanderRef}
-        className={clsx(css.expander, expanded ? css.collapseIcon : css.expandIcon)}
-        data-json-expander
-        role="button"
-        aria-label={expanded ? labels.collapseNode : labels.expandNode}
-        aria-expanded={expanded}
-        aria-controls={expanded ? contentsId : undefined}
-        tabIndex={tabStopId === nodeId ? 0 : -1}
-        onFocus={() => { onClaimTabStop(nodeId) }}
-        onClick={toggle}
-        onKeyDown={onExpanderKeyDown}
-      />
-      <span className={css.summary}>
-        <NodeField field={field} expandable onToggle={toggle} />
-        <span className={css.preview}>{previewValue(value, 0)}</span>
-        {!lastElement && <span className={css.punctuation}>,</span>}
-      </span>
-      {expanded && (
-        <ul id={contentsId} role="group" className={css.children}>
-          {entries.map(([key, item], index) => (
-            <JsonTreeNode
-              key={key}
-              collapsedStringLines={collapsedStringLines}
-              stringWrapping={stringWrapping}
-              field={key}
-              value={item}
-              path={[...path, Array.isArray(value) ? index : key]}
-              labels={labels}
-              lastElement={index === entries.length - 1}
-              initialExpanded={false}
-              tabStopId={tabStopId}
-              onClaimTabStop={onClaimTabStop}
-              onRowHover={onRowHover}
-              renderCopy={renderCopy}
-            />
-          ))}
-        </ul>
+  return (
+    <TreeItem
+      itemKey={nodeId}
+      className={css.treeRow}
+      labelClassName={css.row}
+      actionsClassName={css.copySlot}
+      groupClassName={css.children}
+      actions={actions}
+      expanded={expanded}
+      onToggle={toggle}
+      rowAttributes={{ onMouseOver: handleHover }}
+      label={(
+        <>
+          <span
+            className={clsx(css.expander, expanded ? css.collapseIcon : css.expandIcon)}
+            data-json-expander
+            data-tree-local-action=""
+            aria-hidden="true"
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              toggle()
+            }}
+          />
+          <span className={css.summary}>
+            <NodeField field={field} expandable />
+            <span className={css.preview}>{previewValue(value, 0)}</span>
+            {!lastElement && <span className={css.punctuation}>,</span>}
+          </span>
+        </>
       )}
-    </>
-  ), expanded)
+    >
+      {expanded
+        ? entries.map(([key, item], index) => (
+          <JsonTreeNode
+            key={key}
+            collapsedStringLines={collapsedStringLines}
+            stringWrapping={stringWrapping}
+            field={key}
+            value={item}
+            path={[...path, Array.isArray(value) ? index : key]}
+            labels={labels}
+            lastElement={index === entries.length - 1}
+            initialExpanded={false}
+            onRowHover={onRowHover}
+            renderCopy={renderCopy}
+          />
+        ))
+        : undefined}
+    </TreeItem>
+  )
 }
 
 function formattedPath(path: JsonPath): string {
@@ -712,7 +726,6 @@ export function JsonTree({
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const copySequence = useRef(0)
   const [copyStore] = useState(createCopyStore)
-  const [tabStopId, setTabStopId] = useState<string | null>(initialTabStopId)
 
   const setActiveRow = useCallback((row: HTMLElement | undefined) => {
     activeRowRef.current?.removeAttribute('data-json-copy-active')
@@ -732,11 +745,6 @@ export function JsonTree({
     if (resetTimer.current !== undefined) clearTimeout(resetTimer.current)
     activeRowRef.current?.removeAttribute('data-json-copy-active')
   }, [])
-
-  useEffect(() => {
-    clearCopyTarget()
-    setTabStopId(initialTabStopId)
-  }, [data, expandTopLevel, initialTabStopId])
 
   const handleRowHover = useCallback((row: HTMLElement, target: RowTarget) => {
     if (!copyable || copyStore.get()?.menuOpen) return
@@ -805,10 +813,10 @@ export function JsonTree({
               {renderCopy?.({ path: [], value: data })}
               <span className={css.punctuation}>{rootOpen}</span>
             </div>
-            <div
-              aria-label={label}
+            <TreeView
+              label={label}
+              defaultActiveKey={initialTabStopId ?? undefined}
               className={clsx(css.container, css.expandedTopLevelContainer)}
-              role="tree"
             >
               {rootEntries.map(([key, value], index) => (
                 <JsonTreeNode
@@ -821,20 +829,18 @@ export function JsonTree({
                   labels={labels}
                   lastElement={index === rootEntries.length - 1}
                   initialExpanded={false}
-                  tabStopId={tabStopId}
-                  onClaimTabStop={setTabStopId}
                   onRowHover={handleRowHover}
                   renderCopy={renderCopy}
                 />
               ))}
-            </div>
+            </TreeView>
             <div className={clsx(css.row, css.topLevelBracket)}>
               <span className={css.punctuation}>{rootClose}</span>
             </div>
           </div>
         )
         : (
-          <div aria-label={label} className={css.container} role="tree">
+          <TreeView label={label} defaultActiveKey={initialTabStopId ?? undefined} className={css.container}>
             <JsonTreeNode
               collapsedStringLines={collapsedStringLines}
               stringWrapping={stringWrapping}
@@ -843,12 +849,10 @@ export function JsonTree({
               labels={labels}
               lastElement
               initialExpanded
-              tabStopId={tabStopId}
-              onClaimTabStop={setTabStopId}
               onRowHover={handleRowHover}
               renderCopy={renderCopy}
             />
-          </div>
+          </TreeView>
         )}
     </div>
   )
