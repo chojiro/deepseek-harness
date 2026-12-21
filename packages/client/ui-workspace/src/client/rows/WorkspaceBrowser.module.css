@@ -409,6 +409,29 @@
   flex-direction: column;
 }
 
+.externalStatus {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px var(--dsh-sidebar-row-padding);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.externalStatusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: externalStatusPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes externalStatusPulse {
+  50% { opacity: 0.25; }
+}
+
 .treeNavigation {
   flex: 1;
   min-height: 0;

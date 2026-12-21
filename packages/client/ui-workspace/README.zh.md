@@ -59,7 +59,7 @@ kind: "package-reference"
 
 客户端插件可以通过 `ctx.uiWorkspace.registerSessionSource(source)` 加入来自其他智能体的只读对话。来源提供稳定的 `id`、显示用 `label`、可观察的行快照以及 `open(id)` 回调。每行包含来源内 `id`、标题、规范 `workspacePath` 和可选的 ISO-8601 `updatedAt`。这些行应使用 `ExternalSessionId`，不要使用原生 `SessionId`。该服务本身不保存提供方数据，也不渲染提供方视图。
 
-匹配的行显示在 Workspace 及 Workspace 树视图中该工作区原生 Session 之后，各已注册来源内按最新活动倒序排列。外部行是 `treeitem`：点击、Enter 或 Space 调用该来源的 `open`，绝不调用 `uiWorkspace.openSession`。每行显示来源徽标和时间戳，但不提供原生上下文菜单、悬停操作、拖拽、置顶、归档、重命名或已读状态操作。外部行计入五行水位线，并随所属 Workspace 折叠。在仅已归档视图中隐藏，且不进入平铺列表或原生搜索。来源的加载或错误快照不会阻塞原生树。释放注册会移除其行；重复来源 id 在现有所有者释放前会被拒绝。规范路径不匹配任何已注册 Workspace 的行会被忽略。来源自行负责刷新数据，并通过布局服务选择自己的查看器。
+匹配的行显示在 Workspace 及 Workspace 树视图中该工作区原生 Session 之后，各已注册来源内按最新活动倒序排列。外部行是 `treeitem`：点击、Enter 或 Space 调用该来源的 `open`，绝不调用 `uiWorkspace.openSession`。每行显示来源徽标和时间戳，但不提供原生上下文菜单、悬停操作、拖拽、置顶、归档、重命名或已读状态操作。外部行计入五行水位线，并随所属 Workspace 折叠。在仅已归档视图中隐藏，且不进入平铺列表或原生搜索。来源的加载或错误快照不会阻塞原生树；分组树会显示一条不会阻塞界面的状态文字，标明正在加载或不可用的来源。释放注册会移除其行；重复来源 id 在现有所有者释放前会被拒绝。规范路径不匹配任何已注册 Workspace 的行会被忽略。来源自行负责刷新数据，并通过布局服务选择自己的查看器。
 
 ### 搜索
 

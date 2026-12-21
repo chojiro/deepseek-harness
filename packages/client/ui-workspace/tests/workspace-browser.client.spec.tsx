@@ -3298,4 +3298,26 @@ describe('WorkspaceBrowser external session sources', () => {
     fireEvent.click(overflow!)
     expect(externalRows()).toHaveLength(5)
   })
+
+  it('shows loading and unavailable status without removing the native tree', () => {
+    const external = createSnapshotStore<readonly ExternalSessionSourceView[]>([{
+      sourceId: 'codex', label: 'Codex', state: 'loading', items: [],
+    }])
+    const b = mount({
+      useSessions: hook(sessionState([summary('native-one', 10)])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['native-one'])])),
+      useExternalSessions: bindSnapshotSelector(external),
+    })
+    const status = () => b.view.container.querySelector('[data-external-status]')
+    expect(status()?.getAttribute('data-external-status')).toBe('loading')
+    expect(status()?.textContent).toContain('Codex')
+    expect(b.view.container.querySelector('[data-row-key="workspace:alpha"]')).not.toBeNull()
+
+    act(() => { external.set([{ sourceId: 'codex', label: 'Codex', state: 'ready', items: [] }]) })
+    expect(status()).toBeNull()
+    act(() => { external.set([{ sourceId: 'codex', label: 'Codex', state: 'error', items: [], error: 'offline' }]) })
+    expect(status()?.getAttribute('data-external-status')).toBe('error')
+    expect(status()?.textContent).toContain('Codex')
+    expect(b.view.container.querySelector('[data-row-key="workspace:alpha"]')).not.toBeNull()
+  })
 })

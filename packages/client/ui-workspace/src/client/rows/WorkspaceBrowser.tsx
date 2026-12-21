@@ -56,6 +56,11 @@ interface ExternalSessionItem {
   readonly row: ExternalSessionRow
 }
 
+interface ExternalSourceStatus {
+  readonly loading: readonly string[]
+  readonly unavailable: readonly string[]
+}
+
 /** Show the blank row plus the first `watermark` non-blank rows, in list order. */
 function watermarkRows(sessions: readonly SessionNode[], watermark: number): {
   rows: readonly SessionNode[]
@@ -298,6 +303,8 @@ type SessionTreeProps = Pick<
   externalGroups: ReadonlyMap<WorkspaceId, readonly ExternalSessionGroup[]>
   /** Ask the owning provider to open a source-local conversation ID. */
   openExternalSession: WorkspaceBrowserProps['openExternalSession']
+  /** Provider labels whose read-only conversations are loading or unavailable. */
+  externalStatus: ExternalSourceStatus
 }
 
 /** The list-empty placeholder — a glyph over the text; the archived-only view names its filter and offers the way back. */
@@ -361,7 +368,7 @@ function SessionTree({
   nestWorkspaces, groupExpansion, setGroupExpanded,
   setSessionOrder, home, t,
   revealSessionId, onSessionRevealed, shortcuts,
-  externalGroups, openExternalSession,
+  externalGroups, openExternalSession, externalStatus,
 }: SessionTreeProps) {
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
   const statuses = useSessionStatus(s => s)
@@ -764,6 +771,17 @@ function SessionTree({
             {groupRows}
           </AnimatedRows>
         </TreeView>
+        {rowState.archivedFilter !== 'only' && externalStatus.loading.length > 0 && (
+          <div className={css.externalStatus} role="status" data-external-status="loading">
+            <span className={css.externalStatusDot} aria-hidden="true" />
+            {t('external.loading', { source: externalStatus.loading.join(', ') })}
+          </div>
+        )}
+        {rowState.archivedFilter !== 'only' && externalStatus.unavailable.length > 0 && (
+          <div className={css.externalStatus} role="status" data-external-status="error">
+            {t('external.unavailable', { source: externalStatus.unavailable.join(', ') })}
+          </div>
+        )}
       </nav>
     </HoverCardGroup>
   )
@@ -1062,6 +1080,10 @@ export function WorkspaceBrowser({
     () => groupExternalSessions(externalViews, storedWorkspaces),
     [externalViews, storedWorkspaces],
   )
+  const externalStatus = useMemo<ExternalSourceStatus>(() => ({
+    loading: externalViews.filter(view => view.state === 'loading').map(view => view.label),
+    unavailable: externalViews.filter(view => view.state === 'error').map(view => view.label),
+  }), [externalViews])
   const workspacePhase = useWorkspaces(state => state.phase)
   const workspaceStreamState = useWorkspaces(state => state.state)
   const archivedSessionIds = useWorkspaces(state => state.archivedSessionIds)
@@ -1560,6 +1582,7 @@ export function WorkspaceBrowser({
                 setSessionOrder={saveSessionOrder}
                 externalGroups={externalGroups}
                 openExternalSession={openExternalSession}
+                externalStatus={externalStatus}
                 rowState={rowState}
                 onLeaveArchivedOnly={leaveArchivedOnly}
                 startSession={startSession}
