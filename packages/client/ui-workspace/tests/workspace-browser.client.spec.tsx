@@ -22,6 +22,7 @@ import { createWorkspaceShortcutControls } from '../src/client/shortcuts.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
 import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
+import type { ExternalSessionId, ExternalSessionSourceView } from '../src/client/external-sessions.ts'
 import { renderMenuButton } from './menu-button.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -156,6 +157,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     wide: true,
     expandSidebar: vi.fn(),
     useSessions: hook(sessionState([])),
+    useExternalSessions: hook([]),
     useSessionStatus: hook(noPendingInteraction),
     useSessionRetainInfo: () => undefined,
     usePanelInfo,
@@ -168,6 +170,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     actions: store.actions,
     startSession: vi.fn(),
     open: vi.fn(),
+    openExternalSession: vi.fn(async () => {}),
     searchSessions: vi.fn(async () => ({ items: [], hasMore: false })),
     searchResultLimit: 20,
     useSectionScroller: () => SECTION_SCROLLER,
@@ -3188,5 +3191,111 @@ describe('Sidebar header actions', () => {
     expect(slots.rendered).not.toContain('sidebar.workspaces.header.action')
     expect(markup()).toBe(before)
     expect(buttons()).toEqual(['添加工作区'])
+  })
+})
+
+describe('WorkspaceBrowser external session sources', () => {
+  const eid = (id: string): ExternalSessionId => id as ExternalSessionId
+  const externalView = (
+    items: readonly { id: string; title: string; updatedAt?: string }[],
+  ): ExternalSessionSourceView => ({
+    sourceId: 'codex',
+    label: 'Codex',
+    state: 'ready',
+    items: items.map(item => ({
+      ...item,
+      id: eid(item.id),
+      workspacePath: '/projects/alpha',
+    })),
+  })
+
+  it('opens an external row through its source and not through native session navigation', () => {
+    const openExternal = vi.fn(async () => {})
+    const b = mount({
+      useWorkspaces: hook(workspaceState([workspace('alpha', [])])),
+      useExternalSessions: hook([externalView([{ id: 'external-one', title: 'External chat' }])]),
+      openExternalSession: openExternal,
+    })
+    act(() => { b.store.actions.setGroupExpanded('alpha', true) })
+
+    const row = b.view.container.querySelector<HTMLElement>('[data-external-source="codex"]')
+    expect(row).not.toBeNull()
+    expect(row?.textContent).toContain('External chat')
+    expect(row?.textContent).toContain('Codex')
+    expect(row?.querySelector('button')).toBeNull()
+    expect(row?.getAttribute('role')).toBe('treeitem')
+
+    fireEvent.click(row!)
+    expect(openExternal).toHaveBeenCalledWith('codex', eid('external-one'))
+    expect(b.props.open).not.toHaveBeenCalled()
+    fireEvent.keyDown(row!, { key: 'Enter' })
+    expect(openExternal).toHaveBeenCalledTimes(2)
+  })
+
+  it('places external rows after native rows and follows source updates', () => {
+    const external = createSnapshotStore<readonly ExternalSessionSourceView[]>([])
+    const b = mount({
+      useSessions: hook(sessionState([summary('native-one', 10)])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['native-one'])])),
+      useExternalSessions: bindSnapshotSelector(external),
+    })
+    act(() => { b.store.actions.setGroupExpanded('alpha', true) })
+    const rows = () => [
+      ...b.view.container.querySelectorAll<HTMLElement>('[data-row-key^="session:"], [data-external-source="codex"]'),
+    ].map(row => row.getAttribute('data-row-key'))
+    expect(rows()).toEqual(['session:native-one'])
+
+    act(() => { external.set([externalView([{ id: 'external-one', title: 'External chat' }])]) })
+    expect(rows()).toEqual(['session:native-one', 'external:codex:external-one'])
+
+    act(() => {
+      external.set([{
+        ...externalView([{ id: 'elsewhere', title: 'Not here' }]),
+        items: [{
+          id: eid('elsewhere'),
+          title: 'Not here',
+          workspacePath: '/projects/elsewhere',
+        }],
+      }])
+    })
+    expect(rows()).toEqual(['session:native-one'])
+  })
+
+  it('hides external rows while the group is collapsed and under the archived-only view', () => {
+    const b = mount({
+      useWorkspaces: hook(workspaceState([workspace('alpha', [])])),
+      useExternalSessions: hook([externalView([{ id: 'external-one', title: 'External chat' }])]),
+    })
+    const externalRows = () => b.view.container.querySelectorAll('[data-external-source="codex"]')
+    expect(externalRows()).toHaveLength(0)
+    act(() => { b.store.actions.setGroupExpanded('alpha', true) })
+    expect(externalRows()).toHaveLength(1)
+    act(() => { b.store.actions.setArchivedFilter('only') })
+    expect(externalRows()).toHaveLength(0)
+    act(() => { b.store.actions.setArchivedFilter('default') })
+    act(() => { b.store.actions.setGroupExpanded('alpha', false) })
+    expect(externalRows()).toHaveLength(0)
+  })
+
+  it('expands and collapses long external lists with the shared watermark control', () => {
+    const items = Array.from({ length: 7 }, (_, index) => ({
+      id: `external-${index}`,
+      title: `External ${index}`,
+    }))
+    const b = mount({
+      useWorkspaces: hook(workspaceState([workspace('alpha', [])])),
+      useExternalSessions: hook([externalView(items)]),
+    })
+    act(() => { b.store.actions.setGroupExpanded('alpha', true) })
+    const externalRows = () => b.view.container.querySelectorAll('[data-external-source="codex"]')
+    expect(externalRows()).toHaveLength(5)
+
+    const overflow = b.view.container.querySelector<HTMLButtonElement>('[data-row-key="external-overflow:alpha"]')
+    expect(overflow).not.toBeNull()
+    fireEvent.click(overflow!)
+    expect(externalRows()).toHaveLength(7)
+    expect(overflow?.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(overflow!)
+    expect(externalRows()).toHaveLength(5)
   })
 })

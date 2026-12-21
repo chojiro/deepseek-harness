@@ -21,6 +21,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
 import type { StartSessionOptions } from '../navigation.ts'
+import type { ExternalSessionId, ExternalSessionSourceView } from '../external-sessions.ts'
 import type {} from './toast.ts'
 import type { createWorkspaceViewStore } from '../stores.ts'
 
@@ -312,6 +313,8 @@ export type WorkspaceBrowserInjected = {
   hooks: DirectoryPickingInjected['hooks'] & {
     /** Number of entries in the header's action list; the header renders the list only while it holds one. */
     headerActionCount: HostObservable<number>
+    /** Read-only conversation sources registered by provider plugins. */
+    externalSessions: HostObservable<readonly ExternalSessionSourceView[]>
     workspaceActionRequest: HostObservable<WorkspaceActionRequest | null>
     /** Instance id of the element that opened the shared context menu. */
     contextMenuOpener: HostObservable<string | null>
@@ -341,6 +344,8 @@ export type WorkspaceBrowserInjected = {
   startSession: (workspaceId?: WorkspaceId, options?: StartSessionOptions) => void
   /** Open a real Session. */
   open: (sessionId: SessionId) => void
+  /** Ask the provider that owns an external row to open its read-only view. */
+  openExternalSession: (sourceId: string, sessionId: ExternalSessionId) => Promise<void>
   /**
    * Search current visible conversation messages. The Host fixes the result
    * bound; `hasMore` means the query needs narrowing.

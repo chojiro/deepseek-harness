@@ -18,6 +18,7 @@ import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionDragType, WorkspaceBrowserProps } from '../contract/slots.ts'
+import type { ExternalSessionId, ExternalSessionRow } from '../external-sessions.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
 import css from './Rows.module.css'
 
@@ -739,5 +740,54 @@ export function SessionNodeItem({
       copyLabel={t('copy')}
       copiedLabel={t('hover.copied')}
     />
+  )
+}
+
+/**
+ * A read-only conversation supplied by another agent. It shares the row
+ * layout but has no native Session actions, hover card, drag, or context menu.
+ * @param props.sourceId - registered source ID that owns the row.
+ * @param props.sourceLabel - visible provider badge.
+ * @param props.row - provider-owned row data.
+ * @param props.now - one clock sample for all row timestamps.
+ * @param props.onOpen - hand the raw source-local ID back to its provider.
+ * @param props.t - browser locale seat.
+ * @returns the external conversation row.
+ */
+export function ExternalSessionNodeItem({
+  sourceId, sourceLabel, row, now, onOpen, t,
+}: {
+  sourceId: string
+  sourceLabel: string
+  row: ExternalSessionRow
+  now: number
+  onOpen: (sourceId: string, sessionId: ExternalSessionId) => void
+  t: RowTranslate
+}) {
+  const timestamp = row.updatedAt === undefined ? Number.NaN : Date.parse(row.updatedAt)
+  return (
+    <div
+      data-row-key={`external:${sourceId}:${row.id}`}
+      data-external-source={sourceId}
+      className={clsx(css.sessionRow, css.externalRow)}
+      role="treeitem"
+      tabIndex={0}
+      onClick={() => { onOpen(sourceId, row.id) }}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        event.preventDefault()
+        onOpen(sourceId, row.id)
+      }}
+    >
+      <span className={css.slot} aria-hidden="true" />
+      <span className={css.title}>{row.title || t('session.untitled')}</span>
+      <span className={css.rowResting}>
+        {Number.isFinite(timestamp) && (
+          <span className={clsx(css.time, css.timestamp)}>{timeLabel(timestamp, now, t)}</span>
+        )}
+        <span className={css.externalSource}>{sourceLabel}</span>
+      </span>
+    </div>
   )
 }

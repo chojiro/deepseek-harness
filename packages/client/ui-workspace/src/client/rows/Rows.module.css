@@ -146,6 +146,31 @@
   margin: 0 12px 0 var(--dsh-sidebar-label-gap);
 }
 
+/* External-source rows are read-only: only the provider badge distinguishes them from native rows. */
+.externalSource {
+  flex: none;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 16px;
+  padding: 0 5px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@media (hover: hover) {
+  .externalRow:hover .rowResting {
+    display: inline-flex;
+  }
+
+  .externalRow:hover .title {
+    text-overflow: ellipsis;
+  }
+}
+
 .slot {
   flex: none;
   width: 16px;

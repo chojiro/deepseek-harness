@@ -23,12 +23,13 @@ import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DirectoryFlowOwnerProps, WorkspaceBrowserProps } from '../contract/slots.ts'
+import { groupExternalSessions, type ExternalSessionGroup, type ExternalSessionId, type ExternalSessionRow } from '../external-sessions.ts'
 import type { ArchivedFilter, GroupNode, SessionNode, SessionOrderBy, SessionRowState } from '../tree.ts'
 import {
   currentRowSessionId, deriveFlat, deriveGroups, deriveSearchResults, orderByRecency, sessionSearchIndex, owningGroupKey,
   owningParentFolder, pinCurrentBlank, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
 } from '../tree.ts'
-import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
+import { ExternalSessionNodeItem, ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
 import { FLAT_SESSION_ORDER_KEY, type SessionGroupBy } from '../stores.ts'
 import { WorkspacePickFlow, type WorkspacePickFlowHandle } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
@@ -46,6 +47,14 @@ const SEARCH_QUERY_MAX_CODE_UNITS = 500
 const SESSION_WATERMARK_BASE = 5
 /** Highest watermark that attention-bearing Sessions raise automatically; Show more and search reveals may exceed it. */
 const SESSION_WATERMARK_AUTO_MAX = 50
+/** External conversation rows start with the same visible slice as native sessions. */
+const EXTERNAL_WATERMARK_BASE = SESSION_WATERMARK_BASE
+
+interface ExternalSessionItem {
+  readonly sourceId: string
+  readonly sourceLabel: string
+  readonly row: ExternalSessionRow
+}
 
 /** Show the blank row plus the first `watermark` non-blank rows, in list order. */
 function watermarkRows(sessions: readonly SessionNode[], watermark: number): {
@@ -285,6 +294,10 @@ type SessionTreeProps = Pick<
   revealSessionId?: SessionId | undefined
   /** Acknowledge that the chosen Session row has been revealed. */
   onSessionRevealed: (sessionId: SessionId) => void
+  /** Provider-owned conversations grouped under their matching workspaces. */
+  externalGroups: ReadonlyMap<WorkspaceId, readonly ExternalSessionGroup[]>
+  /** Ask the owning provider to open a source-local conversation ID. */
+  openExternalSession: WorkspaceBrowserProps['openExternalSession']
 }
 
 /** The list-empty placeholder — a glyph over the text; the archived-only view names its filter and offers the way back. */
@@ -348,6 +361,7 @@ function SessionTree({
   nestWorkspaces, groupExpansion, setGroupExpanded,
   setSessionOrder, home, t,
   revealSessionId, onSessionRevealed, shortcuts,
+  externalGroups, openExternalSession,
 }: SessionTreeProps) {
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
   const statuses = useSessionStatus(s => s)
@@ -364,6 +378,8 @@ function SessionTree({
   const [watermarkMotionKey, setWatermarkMotionKey] = useState(0)
   // Transient drag marker state; the selected mode owns the resulting order.
   const [drag, setDrag] = useState<DragState | null>(null)
+  // A source group shows its newest rows first and expands in the same increments as native rows.
+  const [externalWatermarks, setExternalWatermarks] = useState<Readonly<Record<string, number>>>({})
   const sessionDropCommitted = useRef(false)
   const [workspaceDrag, setWorkspaceDrag] = useState<WorkspaceDragState | null>(null)
   const workspaceDropCommitted = useRef(false)
@@ -404,6 +420,22 @@ function SessionTree({
     }),
     [list, workspaces, rowState, statuses, expandedGroups, ungroupedSessionIds],
   )
+  const externalRowsByGroup = useMemo(() => {
+    const grouped = new Map<WorkspaceId, readonly ExternalSessionItem[]>()
+    for (const [workspaceId, sources] of externalGroups) {
+      grouped.set(workspaceId, sources.flatMap(source => source.rows.map(row => ({
+        sourceId: source.sourceId,
+        sourceLabel: source.label,
+        row,
+      }))))
+    }
+    return grouped
+  }, [externalGroups])
+  const openExternal = useCallback((sourceId: string, sessionId: ExternalSessionId): void => {
+    void openExternalSession(sourceId, sessionId).catch((reason: unknown) => {
+      console.warn('external session open rejected:', reason)
+    })
+  }, [openExternalSession])
   useEffect(() => {
     for (let key = revealGroup; key !== undefined; key = parents.get(key)) {
       if (groupExpansion[key] === false || (key === revealGroup && groupExpansion[key] !== true)) {
@@ -504,6 +536,15 @@ function SessionTree({
     const sessions = visible.rows
     for (const node of sessions) rowKeys.push(`session:${node.id}`)
     if (collapsed.hiddenCount > 0) rowKeys.push(`overflow:${group.key}`)
+    const externalRows = group.expanded && rowState.archivedFilter !== 'only' && workspaceId !== undefined
+      ? externalRowsByGroup.get(workspaceId) ?? []
+      : []
+    const externalLimit = externalWatermarks[group.key] ?? EXTERNAL_WATERMARK_BASE
+    const visibleExternal = externalRows.slice(0, externalLimit)
+    const hiddenExternal = externalRows.length - visibleExternal.length
+    const hasExternalOverflow = externalRows.length > EXTERNAL_WATERMARK_BASE
+    for (const item of visibleExternal) rowKeys.push(`external:${item.sourceId}:${item.row.id}`)
+    if (hasExternalOverflow) rowKeys.push(`external-overflow:${group.key}`)
     const workspaceMarker = workspaceId !== undefined && workspaceDrag?.over?.id === workspaceId
       ? workspaceDrag.over.half
       : null
@@ -638,7 +679,42 @@ function SessionTree({
               />
             )
           })}
+          {visibleExternal.map(item => (
+            <ExternalSessionNodeItem
+              key={`external:${item.sourceId}:${item.row.id}`}
+              sourceId={item.sourceId}
+              sourceLabel={item.sourceLabel}
+              row={item.row}
+              now={now}
+              onOpen={openExternal}
+              t={t}
+            />
+          ))}
         </GroupProjectRow>
+        {hasExternalOverflow && (
+          <button
+            type="button"
+            className={css.sessionOverflowButton}
+            data-row-key={`external-overflow:${group.key}`}
+            aria-expanded={hiddenExternal === 0}
+            onClick={() => {
+              if (hiddenExternal === 0) {
+                setExternalWatermarks(marks => Object.fromEntries(
+                  Object.entries(marks).filter(([key]) => key !== group.key),
+                ))
+                return
+              }
+              setExternalWatermarks(marks => ({
+                ...marks,
+                [group.key]: Math.min(externalRows.length, externalLimit + EXTERNAL_WATERMARK_BASE),
+              }))
+            }}
+          >
+            {hiddenExternal === 0
+              ? t('sessions.collapse')
+              : t('sessions.expand', { n: hiddenExternal })}
+          </button>
+        )}
         {collapsed.hiddenCount > 0 && (
           <button
             type="button"
@@ -936,10 +1012,12 @@ export function WorkspaceBrowser({
   useSessionAccess,
   useWorkspaceAccess,
   useWorkspaces,
+  useExternalSessions,
   useStore,
   actions,
   startSession,
   open,
+  openExternalSession,
   requestSessionRename,
   notifyArchivedNotOpenable,
   renameWorkspace, useWorkspaceActionRequest, settleWorkspaceAction,
@@ -978,6 +1056,11 @@ export function WorkspaceBrowser({
       title: workspaceDisplayTitle(workspace.title, defaultWorkspaceName),
     })),
     [storedWorkspaces, defaultWorkspaceName],
+  )
+  const externalViews = useExternalSessions(snapshot => snapshot)
+  const externalGroups = useMemo(
+    () => groupExternalSessions(externalViews, storedWorkspaces),
+    [externalViews, storedWorkspaces],
   )
   const workspacePhase = useWorkspaces(state => state.phase)
   const workspaceStreamState = useWorkspaces(state => state.state)
@@ -1475,6 +1558,8 @@ export function WorkspaceBrowser({
                 groupExpansion={groupExpansion}
                 setGroupExpanded={actions.setGroupExpanded}
                 setSessionOrder={saveSessionOrder}
+                externalGroups={externalGroups}
+                openExternalSession={openExternalSession}
                 rowState={rowState}
                 onLeaveArchivedOnly={leaveArchivedOnly}
                 startSession={startSession}
