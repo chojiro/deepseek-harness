@@ -55,6 +55,7 @@ interface CatalogRowsProps {
  */
 export function treeItems(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))
+    .filter(item => item.closest('[aria-hidden="true"], [inert]') === null)
 }
 
 /** Compact token count shared in shape with the conversation stats strip. */

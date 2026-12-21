@@ -130,4 +130,31 @@ describe('TreeView and TreeItem', () => {
     expect(first.getAttribute('aria-posinset')).toBe('1')
     expect(first.getAttribute('aria-setsize')).toBe('2')
   })
+
+  it('skips inert rows during navigation and leaves local actions to their owner', () => {
+    const onActivate = vi.fn()
+    const local = vi.fn()
+    render(
+      <TreeView label="Navigation">
+        <TreeItem itemKey="a" label="a" onActivate={onActivate} />
+        <div aria-hidden="true">
+          <TreeItem itemKey="hidden" label="hidden" onActivate={onActivate} />
+        </div>
+        <TreeItem
+          itemKey="b"
+          onActivate={onActivate}
+          label={<><span data-tree-local-action="" onClick={local}>local</span>b</>}
+        />
+      </TreeView>,
+    )
+    const items = screen.getAllByRole('treeitem', { hidden: true })
+    const first = items.find(item => item.dataset.treeKey === 'a')!
+    const target = items.find(item => item.dataset.treeKey === 'b')!
+    first.focus()
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(target)
+    fireEvent.click(within(target).getByText('local'))
+    expect(local).toHaveBeenCalledOnce()
+    expect(onActivate).not.toHaveBeenCalled()
+  })
 })
