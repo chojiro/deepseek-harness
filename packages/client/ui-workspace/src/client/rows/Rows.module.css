@@ -25,10 +25,15 @@
   }
 }
 
-.treeRow:hover .rowActions,
 .treeRow:focus-within .rowActions,
 .treeRow.menuOpen .rowActions {
   display: inline-flex;
+}
+
+@media (hover: hover) {
+  .treeRow:hover .rowActions {
+    display: inline-flex;
+  }
 }
 
 @media (hover: hover) {

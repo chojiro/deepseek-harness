@@ -643,7 +643,7 @@ export function SessionNodeItem({
             e.dataTransfer.setData(SESSION_DRAG_TYPE, node.id)
             if (reorderDraggable) {
               e.dataTransfer.setData('text/plain', node.id)
-              drag?.start()
+              drag.start()
             }
             dragPreview.start(e)
           },

@@ -58,16 +58,16 @@ async function bench() {
 }
 
 /** Open the Workspace row's hover card, which is where the home abbreviation shows. */
-function openHoverCard(): void {
-  const row = screen.getByRole('treeitem').parentElement as HTMLElement
-  fireEvent.pointerEnter(row)
+function openHoverCard(): HTMLElement {
+  const anchor = screen.getByText('Project')
+  fireEvent.pointerEnter(anchor)
   act(() => { vi.advanceTimersByTime(800) })
+  return anchor
 }
 
 /** Close it again, so the next hover rebuilds the card from current props. */
-function closeHoverCard(): void {
-  const row = screen.getByRole('treeitem').parentElement as HTMLElement
-  fireEvent.pointerLeave(row)
+function closeHoverCard(anchor: HTMLElement): void {
+  fireEvent.pointerLeave(anchor)
   act(() => { vi.advanceTimersByTime(800) })
 }
 
@@ -80,9 +80,9 @@ describe('Host home in the assembled browsing region', () => {
     runtime.renderRoot()
     vi.useFakeTimers()
     try {
-      openHoverCard()
+      const anchor = openHoverCard()
       expect(screen.getByText('/home/u/Documents/project')).toBeTruthy()
-      closeHoverCard()
+      closeHoverCard(anchor)
 
       // The ready frame lands: `$host.home` now answers, and the generation is
       // announced through the reset every consumer already listens to.
