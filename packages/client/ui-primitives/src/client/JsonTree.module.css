@@ -248,6 +248,28 @@
   pointer-events: none;
 }
 
+.treeRow:has(> [data-tree-actions]) > [role='treeitem'] > .row {
+  padding-right: 24px;
+}
+
+.treeRow[data-json-copy-active] > [data-tree-actions],
+.treeRow > [data-tree-actions]:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .treeRow:hover > [data-tree-actions] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.treeRow > [role='treeitem']:focus-visible .row {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -1px;
+}
+
 .row > .copySlot {
   position: absolute;
   z-index: 2;

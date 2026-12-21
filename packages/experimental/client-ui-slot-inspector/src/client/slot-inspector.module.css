@@ -104,6 +104,19 @@
   outline-offset: -1px;
 }
 
+.treeRow > [role='treeitem'][aria-selected='true'] .row {
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
+}
+
+.treeRow > [role='treeitem'][aria-selected='true'] .name {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.treeRow > [role='treeitem']:focus-visible .row {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -1px;
+}
+
 .disclosure {
   display: inline-flex;
   flex: none;

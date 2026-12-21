@@ -1,9 +1,9 @@
 /** Slot and Factory declaration tree with page-linked selection, picking, and details. */
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import {
-  Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, JsonTree,
+  Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, JsonTree, TreeItem, TreeView,
   IconCursorOutlineRegular, IconInspectOutlineRegular, IconScreenshotOutlineRegular, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { JsonTreeLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -463,8 +463,8 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
   const [treeWidth, setTreeWidth] = useState(56)
   const [highlighter] = useState(() => new SlotHighlightController())
   const [overlay] = useState(() => new SlotOverlayController())
+  const rootRef = useRef<HTMLElement>(null)
   const selectTargetRef = useRef<(target: SlotTarget, flash: boolean) => void>(() => undefined)
-  const rowRefs = useRef(new Map<string, HTMLElement>())
   const focusedSelection = useRef<string | undefined>(undefined)
   const drag = useRef<{ pointerId: number } | undefined>(undefined)
   const occurrencesRef = useRef<{ readonly targetKey: string | undefined; readonly list: readonly SlotOccurrence[] }>({
@@ -563,7 +563,9 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
       return
     }
     if (focusedSelection.current === selected) return
-    const row = rowRefs.current.get(selected)
+    const root = rootRef.current
+    const row = root === null ? undefined : Array.from(root.querySelectorAll<HTMLElement>('[data-slot-tree-key]'))
+      .find(element => element.dataset.slotTreeKey === selected)
     if (row === undefined) return
     focusedSelection.current = selected
     row.focus({ preventScroll: true })
@@ -590,6 +592,13 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
       parent = model.parents.get(parent)
     }
   }, [expanded, model, selected])
+  const toggleRow = useCallback((key: string): void => {
+    toggle(key)
+  }, [toggle])
+  const activateRow = useCallback((key: string): void => {
+    const node = model.nodes.get(key)
+    if (node !== undefined) selectTarget(targetOf(node), true)
+  }, [model, selectTarget])
 
   const togglePicking = useCallback((): void => {
     setHovered(undefined)
@@ -620,63 +629,6 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
     setExpandedOccurrences(new Set())
   }, [selectedTarget, highlighter])
 
-  const rowKeyDown = (event: KeyboardEvent<HTMLDivElement>, index: number): void => {
-    const row = rows[index]
-    if (row === undefined) return
-    const move = (nextIndex: number): void => {
-      const next = rows[nextIndex]
-      if (next !== undefined) {
-        selectTarget(targetOf(next.node), false)
-        event.preventDefault()
-      }
-    }
-    switch (event.key) {
-      case 'ArrowDown':
-        move(index + 1)
-        break
-      case 'ArrowUp':
-        move(index - 1)
-        break
-      case 'Home':
-        move(0)
-        break
-      case 'End':
-        move(rows.length - 1)
-        break
-      case 'ArrowRight':
-        if (row.node.children.length > 0) {
-          if (!expanded.has(row.key)) toggle(row.key)
-          else {
-            const next = rows[index + 1]
-            if (next !== undefined) selectTarget(targetOf(next.node), false)
-          }
-          event.preventDefault()
-        }
-        break
-      case 'ArrowLeft': {
-        if (row.node.children.length > 0 && expanded.has(row.key)) {
-          event.preventDefault()
-          toggle(row.key)
-        } else {
-          const parentKey = model.parents.get(row.key)
-          const parent = parentKey === undefined ? undefined : model.nodes.get(parentKey)
-          if (parent !== undefined) {
-            event.preventDefault()
-            selectTarget(targetOf(parent), false)
-          }
-        }
-        break
-      }
-      case 'Enter':
-      case ' ':
-        event.preventDefault()
-        selectTarget(targetOf(row.node), true)
-        break
-      default:
-        break
-    }
-  }
-
   const beginTreeResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return
     event.preventDefault()
@@ -701,9 +653,21 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
   if (picking) statusText = props.t('picker.instructions')
   else if (selectedTarget !== undefined && selectedOccurrences.length === 0) statusText = props.t('status.notMounted')
   const visibleSelection = selected !== undefined && rows.some(row => row.key === selected) ? selected : undefined
+  const rowPositions = new Map<string, { pos: number; size: number }>()
+  const siblingGroups = new Map<string, string[]>()
+  for (const row of rows) {
+    const groupKey = `${String(row.depth)}:${model.parents.get(row.key) ?? ''}`
+    const siblings = siblingGroups.get(groupKey)
+    if (siblings === undefined) siblingGroups.set(groupKey, [row.key])
+    else siblings.push(row.key)
+  }
+  for (const keys of siblingGroups.values()) {
+    keys.forEach((key, index) => { rowPositions.set(key, { pos: index + 1, size: keys.length }) })
+  }
 
   return (
     <section
+      ref={rootRef}
       className={css.root}
       data-slot-inspector-panel=""
       aria-label={props.t('tab.title')}
@@ -739,29 +703,28 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
             {rows.length === 0
               ? <div className={css.empty}>{props.t('tree.empty')}</div>
               : (
-                <div className={css.tree} role="tree" aria-label={props.t('tree.label')}>
-                  {rows.map((row, index) => {
+                <TreeView className={css.tree} label={props.t('tree.label')} defaultActiveKey={visibleSelection}>
+                  {rows.map((row) => {
                     const { node } = row
                     const hasChildren = node.children.length > 0
                     const open = expanded.has(row.key)
-                    const toggleLabel = props.t(open ? 'tree.collapse' : 'tree.expand')
                     const disclosureIcon = open
                       ? <IconChevronDownOutlineRegular size={12} />
                       : <IconChevronRightOutlineRegular size={12} />
                     const disclosure = hasChildren
                       ? (
-                        <button
-                          type="button"
+                        <span
                           className={css.disclosure}
-                          tabIndex={-1}
-                          aria-label={toggleLabel}
+                          aria-hidden="true"
+                          data-slot-disclosure=""
+                          data-tree-local-action=""
                           onClick={(event) => {
                             event.stopPropagation()
                             toggle(row.key)
                           }}
                         >
                           {disclosureIcon}
-                        </button>
+                        </span>
                       )
                       : <span className={css.disclosureSpacer} aria-hidden="true" />
                     const registrations = node.type === 'slot' ? node.occupants.length : undefined
@@ -771,69 +734,73 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
                       : props.t('tree.registeredTitle', { count: String(registrations) })
                     const instancesLabel = props.t('tree.instancesTitle', { count: String(instances) })
                     return (
-                      <div
+                      <TreeItem
                         key={row.key}
-                        ref={(element) => {
-                          if (element === null) rowRefs.current.delete(row.key)
-                          else rowRefs.current.set(row.key, element)
-                        }}
-                        className={css.row}
-                        role="treeitem"
-                        aria-level={row.depth + 1}
-                        aria-expanded={hasChildren ? open : undefined}
-                        aria-selected={selected === row.key}
-                        tabIndex={visibleSelection === row.key || (visibleSelection === undefined && index === 0) ? 0 : -1}
-                        data-slot-tree-key={row.key}
-                        data-kind={node.type}
-                        style={{ '--tree-depth': String(row.depth) } as CSSProperties}
-                        title={node.type === 'slot' ? node.declaredBy : node.registrant}
-                        onMouseEnter={() => { setHovered(row.key) }}
-                        onMouseLeave={() => {
-                          setHovered(current => current === row.key ? undefined : current)
-                        }}
-                        onKeyDown={(event) => { rowKeyDown(event, index) }}
-                        onClick={() => { selectTarget(targetOf(node), true) }}
-                      >
-                        {disclosure}
-                        <span className={css.rowKind} data-kind={node.type}>
-                          {node.type === 'factory' ? props.t('tree.factory') : node.kind}
-                        </span>
-                        <span className={css.name}>{node.name}</span>
-                        <span className={css.counts}>
-                          {registrations === undefined
-                            ? null
-                            : (
+                        itemKey={row.key}
+                        className={css.treeRow}
+                        labelClassName={css.row}
+                        level={row.depth + 1}
+                        posInSet={rowPositions.get(row.key)?.pos}
+                        setSize={rowPositions.get(row.key)?.size}
+                        selected={selected === row.key}
+                        expanded={hasChildren ? open : undefined}
+                        onToggle={hasChildren ? toggleRow : undefined}
+                        onActivate={activateRow}
+                        label={(
+                          <>
+                            {disclosure}
+                            <span className={css.rowKind} data-kind={node.type}>
+                              {node.type === 'factory' ? props.t('tree.factory') : node.kind}
+                            </span>
+                            <span className={css.name}>{node.name}</span>
+                            <span className={css.counts}>
+                              {registrations === undefined
+                                ? null
+                                : (
+                                  <span
+                                    className={css.count}
+                                    data-tree-count="registrations"
+                                    role="img"
+                                    title={registrationsLabel}
+                                    aria-label={registrationsLabel}
+                                  >
+                                    <span className={css.countLabel} aria-hidden="true">
+                                      {props.t('tree.registeredShort')}
+                                    </span>
+                                    <span aria-hidden="true">{registrations}</span>
+                                  </span>
+                                )}
                               <span
                                 className={css.count}
-                                data-tree-count="registrations"
+                                data-tree-count="instances"
                                 role="img"
-                                title={registrationsLabel}
-                                aria-label={registrationsLabel}
+                                title={instancesLabel}
+                                aria-label={instancesLabel}
                               >
                                 <span className={css.countLabel} aria-hidden="true">
-                                  {props.t('tree.registeredShort')}
+                                  {props.t('tree.instancesShort')}
                                 </span>
-                                <span aria-hidden="true">{registrations}</span>
+                                <span aria-hidden="true">{instances}</span>
                               </span>
-                            )}
-                          <span
-                            className={css.count}
-                            data-tree-count="instances"
-                            role="img"
-                            title={instancesLabel}
-                            aria-label={instancesLabel}
-                          >
-                            <span className={css.countLabel} aria-hidden="true">
-                              {props.t('tree.instancesShort')}
                             </span>
-                            <span aria-hidden="true">{instances}</span>
-                          </span>
-                        </span>
-                        <span className={css.meta}>{node.scope}</span>
-                      </div>
+                            <span className={css.meta}>{node.scope}</span>
+                          </>
+                        )}
+                        itemAttributes={{
+                          'data-slot-tree-key': row.key,
+                          'data-kind': node.type,
+                          title: node.type === 'slot' ? node.declaredBy : node.registrant,
+                          style: { '--tree-depth': String(row.depth) } as CSSProperties,
+                          onMouseEnter: () => { setHovered(row.key) },
+                          onMouseLeave: () => {
+                            setHovered(current => current === row.key ? undefined : current)
+                          },
+                          onFocus: () => { selectTarget(targetOf(node), false) },
+                        }}
+                      />
                     )
                   })}
-                </div>
+                </TreeView>
               )}
           </div>
         </div>

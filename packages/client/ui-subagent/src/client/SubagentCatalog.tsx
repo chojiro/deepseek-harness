@@ -1,5 +1,5 @@
 /** Subagent catalog tree for the breadcrumb switcher and flat activity projection for the Session panel. */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   SessionListState, SessionProjectionMap, SessionProjectionSnapshot, SessionSummary,
 } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -7,7 +7,7 @@ import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-s
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot, Tooltip,
+  IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot, Tooltip, TreeItem, TreeView,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionPanelActivityItem } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -55,6 +55,7 @@ interface CatalogRowsProps {
  */
 export function treeItems(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))
+    .filter(item => item.closest('[aria-hidden="true"], [inert]') === null)
 }
 
 /** Compact token count shared in shape with the conversation stats strip. */
@@ -257,6 +258,15 @@ function CatalogRows({
   }, [running])
   const emptyLoading = catalog.state === 'loading' && catalog.entries.length === 0
   const reserveDisclosure = catalog.entries.some(entry => canExpandCatalog(entry, catalogs, summaries))
+  const toggleEntry = useCallback((key: string): void => {
+    toggleBranch(key as SessionId)
+  }, [toggleBranch])
+  const activateEntry = useCallback((key: string): void => {
+    const entry = catalog.entries.find(candidate => candidate.id === key)
+    if (entry === undefined || entry.mode === 'external') return
+    openChild({ parentSessionId, childSessionId: entry.id, mode: entry.mode })
+    closeCatalog()
+  }, [catalog.entries, closeCatalog, openChild, parentSessionId])
   return (
     <>
       {catalog.state === 'idle' && catalog.entries.length === 0 && (
@@ -313,120 +323,100 @@ function CatalogRows({
           .join(' · ')
         const dotState = entry.activity === 'running' ? 'ongoing' : completed ? 'done' : 'idle'
 
-        const open = (): void => {
-          if (external) return
-          openChild({
-            parentSessionId,
-            childSessionId: entry.id,
-            mode: entry.mode,
-          })
-          closeCatalog()
-        }
-        const handleKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            event.stopPropagation()
-            open()
-          } else if (
-            (event.key === 'ArrowRight' && canExpand && !isExpanded)
-            || (event.key === 'ArrowLeft' && isExpanded)
-          ) {
-            event.preventDefault()
-            event.stopPropagation()
-            toggleBranch(entry.id)
-          }
-        }
-        const toggle = (event: MouseEvent<HTMLButtonElement>): void => {
-          event.preventDefault()
-          event.stopPropagation()
-          toggleBranch(entry.id)
-        }
-
-        const row = (
-          <div
-            role="treeitem"
-            tabIndex={external ? -1 : 0}
-            aria-disabled={external || undefined}
-            aria-level={level}
-            aria-current={isCurrent || undefined}
-            aria-label={[primaryLabel, secondary, metrics].filter(value => value !== '').join(' ')}
-            {...canExpand ? { 'aria-expanded': isExpanded } : {}}
-            className={css.row}
-            onClick={open}
-            onKeyDown={handleKey}
-          >
-            {!canExpand
-              ? reserveDisclosure && <span className={css.disclosureSpace} />
-              : (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  className={`${css.disclosure} ${isExpanded ? css.disclosureOpen : ''}`}
-                  aria-label={t(isExpanded ? 'branch.collapse' : 'branch.expand', { label: primaryLabel })}
-                  onClick={toggle}
-                >
-                  <IconChevronRightOutlineRegular />
-                </button>
-              )}
-            <div className={css.clickarea}>
-              <span className={css.rowActivitySlot}>
-                <StateDot state={dotState} />
-              </span>
-              <span className={css.content}>
-                <span className={`${css.label} ${isCurrent ? css.currentLabel : ''}`}>{primaryLabel}</span>
-                {secondaryLabel !== undefined && (
-                  <span className={css.secondaryLabel}>{secondaryLabel}</span>
-                )}
-              </span>
-              {metrics !== '' && (
-                <span className={css.metrics}>
-                  {tokenMetric !== undefined && <span className={css.metricToken}>{tokenMetric}</span>}
-                  {durationMetric !== undefined && (
-                    <span className={css.metricDuration}>{durationMetric.compact}</span>
-                  )}
-                </span>
-              )}
-              {isCurrent
-                ? (
-                  <span className={`${css.sidebarSpace} ${css.currentCheck}`} aria-hidden data-subagent-current>
-                    <IconCheckOutlineRegular size={16} />
-                  </span>
-                )
-                : external ? <span className={css.sidebarSpace} /> : (
-                  <Tooltip label={t('open.sidebar')} delayMs={500} side="bottom" align="end">
-                    <button
-                      type="button"
-                      className={css.sidebarButton}
-                      aria-label={t('open.sidebar.aria', { label: primaryLabel })}
+        return (
+          <TreeItem
+            key={entry.id}
+            itemKey={entry.id}
+            className={css.node}
+            labelClassName={css.row}
+            actionsClassName={css.rowActions}
+            groupClassName={css.children}
+            label={(
+              <>
+                {!canExpand
+                  ? reserveDisclosure && <span className={css.disclosureSpace} aria-hidden="true" />
+                  : (
+                    <span
+                      className={`${css.disclosure} ${isExpanded ? css.disclosureOpen : ''}`}
+                      aria-hidden="true"
+                      data-subagent-disclosure=""
+                      data-tree-local-action=""
                       onClick={(event) => {
                         event.preventDefault()
                         event.stopPropagation()
-                        openChildAside({ parentSessionId, childSessionId: entry.id, mode: entry.mode })
-                        closeCatalog()
+                        toggleBranch(entry.id)
                       }}
-                      onKeyDown={(event) => { event.stopPropagation() }}
                     >
                       <IconChevronRightOutlineRegular />
-                    </button>
-                  </Tooltip>
-                )}
-            </div>
-          </div>
-        )
-        return (
-          <div key={entry.id} className={css.node}>
-            {row}
-            {!isExpanded && !external && !requiresOpening && childCatalog?.state === 'error' && (
-              <div className={css.error} role="alert">
-                <span>{t('load.error')}</span>
-                <button type="button" className={css.refresh} onClick={() => { refreshProjection(entry.id) }}>
-                  <IconRefreshOutlineRegular size={14} />
-                  {t('retry')}
-                </button>
-              </div>
+                    </span>
+                  )}
+                <span className={css.clickarea} aria-hidden="true">
+                  <span className={css.rowActivitySlot}>
+                    <StateDot state={dotState} />
+                  </span>
+                  <span className={css.content}>
+                    <span className={`${css.label} ${isCurrent ? css.currentLabel : ''}`}>{primaryLabel}</span>
+                    {secondaryLabel !== undefined && (
+                      <span className={css.secondaryLabel}>{secondaryLabel}</span>
+                    )}
+                  </span>
+                  {metrics !== '' && (
+                    <span className={css.metrics}>
+                      {tokenMetric !== undefined && <span className={css.metricToken}>{tokenMetric}</span>}
+                      {durationMetric !== undefined && (
+                        <span className={css.metricDuration}>{durationMetric.compact}</span>
+                      )}
+                    </span>
+                  )}
+                  {isCurrent
+                    ? (
+                      <span className={`${css.sidebarSpace} ${css.currentCheck}`} aria-hidden data-subagent-current>
+                        <IconCheckOutlineRegular size={16} />
+                      </span>
+                    )
+                    : <span className={css.sidebarSpace} />}
+                </span>
+                <span className={css.visuallyHidden}>
+                  {[primaryLabel, secondary, metrics].filter(value => value !== '').join(' ')}
+                </span>
+              </>
             )}
-            {childCatalog !== undefined && isExpanded && (
-              <div role="group" className={css.children}>
+            actions={!isCurrent && !external
+              ? (
+                <Tooltip label={t('open.sidebar')} delayMs={500} side="bottom" align="end">
+                  <button
+                    type="button"
+                    className={css.sidebarButton}
+                    aria-label={t('open.sidebar.aria', { label: primaryLabel })}
+                    onClick={() => {
+                      openChildAside({ parentSessionId, childSessionId: entry.id, mode: entry.mode })
+                      closeCatalog()
+                    }}
+                  >
+                    <IconChevronRightOutlineRegular />
+                  </button>
+                </Tooltip>
+              )
+              : undefined}
+            expanded={canExpand ? isExpanded : undefined}
+            onToggle={canExpand ? toggleEntry : undefined}
+            onActivate={external ? undefined : activateEntry}
+            disabled={external}
+            itemAttributes={{ 'aria-current': isCurrent || undefined }}
+            footer={!isExpanded && !external && !requiresOpening && childCatalog?.state === 'error'
+              ? (
+                <div className={css.error} role="alert">
+                  <span>{t('load.error')}</span>
+                  <button type="button" className={css.refresh} onClick={() => { refreshProjection(entry.id) }}>
+                    <IconRefreshOutlineRegular size={14} />
+                    {t('retry')}
+                  </button>
+                </div>
+              )
+              : undefined}
+          >
+            {childCatalog !== undefined && isExpanded
+              ? (
                 <CatalogRows
                   parentSessionId={entry.id}
                   currentSessionId={currentSessionId}
@@ -442,9 +432,9 @@ function CatalogRows({
                   closeCatalog={closeCatalog}
                   t={t}
                 />
-              </div>
-            )}
-          </div>
+              )
+              : undefined}
+          </TreeItem>
         )
       })}
     </>
@@ -653,36 +643,25 @@ export function CatalogTree({
     prepareLevel(childSessionId)
   }, [closeBranch, expanded, prepareLevel])
 
-  const navigate = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const items = treeItems(event.currentTarget)
-    const index = items.indexOf(document.activeElement as HTMLElement)
-    const focusAt = (next: number): void => { items[(next + items.length) % items.length]?.focus() }
-    if (items.length === 0) return
-    if (event.key === 'Home') focusAt(0)
-    else if (event.key === 'End') focusAt(items.length - 1)
-    else if (event.key === 'ArrowDown') focusAt(index + 1)
-    else if (event.key === 'ArrowUp') focusAt(index < 0 ? items.length - 1 : index - 1)
-    else return
-    event.preventDefault()
-  }
-
   return (
-    <div ref={treeRef} role="tree" aria-label={t('tree.aria')} onKeyDown={navigate}>
-      <CatalogRows
-        parentSessionId={rootSessionId}
-        currentSessionId={currentSessionId}
-        catalog={catalog}
-        catalogs={catalogs}
-        summaries={summaries}
-        expanded={expanded}
-        level={1}
-        openChild={openChild}
-        openChildAside={openChildAside}
-        refreshProjection={prepareLevel}
-        toggleBranch={toggleBranch}
-        closeCatalog={onOpened}
-        t={t}
-      />
+    <div ref={treeRef}>
+      <TreeView label={t('tree.aria')} defaultActiveKey={focusFirst ? rootSessionId : undefined}>
+        <CatalogRows
+          parentSessionId={rootSessionId}
+          currentSessionId={currentSessionId}
+          catalog={catalog}
+          catalogs={catalogs}
+          summaries={summaries}
+          expanded={expanded}
+          level={1}
+          openChild={openChild}
+          openChildAside={openChildAside}
+          refreshProjection={prepareLevel}
+          toggleBranch={toggleBranch}
+          closeCatalog={onOpened}
+          t={t}
+        />
+      </TreeView>
     </div>
   )
 }

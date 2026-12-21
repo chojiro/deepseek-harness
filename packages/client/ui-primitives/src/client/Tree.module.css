@@ -1,0 +1,25 @@
+.row {
+  position: relative;
+}
+
+.item {
+  display: block;
+}
+
+.label {
+  min-width: 0;
+}
+
+.actions {
+  position: absolute;
+  top: 0;
+  right: var(--tree-actions-inset, 8px);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  height: var(--tree-row-height, 32px);
+}
+
+.group {
+  display: block;
+}

@@ -13,7 +13,7 @@ import {
   IconChevronsUpDownOutlineRegular, IconClockOutlineRegular, IconCloseFillRegular,
   IconFlatListOutlineRegular, IconFolderCloseRegular, IconProjectAddOutlineRegular,
   IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular,
-  IconWorkspaceTreeOutlineRegular, Menu, Tooltip,
+  IconWorkspaceTreeOutlineRegular, Menu, Tooltip, TreeView,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   SessionListState, SessionSearchResultItem,
@@ -29,7 +29,6 @@ import {
   owningParentFolder, pinCurrentBlank, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
 } from '../tree.ts'
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
-import { useTreeNavigation, type TreeRowDescriptor } from './tree-navigation.ts'
 import { FLAT_SESSION_ORDER_KEY, type SessionGroupBy } from '../stores.ts'
 import { WorkspacePickFlow, type WorkspacePickFlowHandle } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
@@ -487,34 +486,6 @@ function SessionTree({
     return children
   }, [groups, parents])
   const rootGroups = childrenByParent.get(undefined) ?? []
-  const treeItems: TreeRowDescriptor[] = []
-  const collectTreeItems = (group: GroupNode, depth: number, parentKey?: string): void => {
-    const workspaceKey = `workspace:${group.key}`
-    treeItems.push({
-      key: workspaceKey,
-      ...(parentKey === undefined ? {} : { parentKey }),
-      level: depth + 1,
-      expandable: true,
-      expanded: group.expanded,
-    })
-    if (group.expanded) {
-      for (const child of childrenByParent.get(group.key) ?? []) collectTreeItems(child, depth + 1, workspaceKey)
-    }
-    for (const node of watermarkRows(group.sessions, sessionWatermarks[group.key] ?? SESSION_WATERMARK_BASE).rows) {
-      treeItems.push({ key: `session:${node.id}`, parentKey: workspaceKey, level: depth + 2 })
-    }
-  }
-  for (const group of rootGroups) collectTreeItems(group, 0)
-  const toggleTreeGroup = useCallback((key: string, expanded: boolean): void => {
-    const groupKey = key.slice('workspace:'.length)
-    if (!expanded) dropWatermarks(current => withinGroupOf(parents, current, groupKey))
-    setGroupExpanded(groupKey, expanded)
-  }, [dropWatermarks, parents, setGroupExpanded])
-  const treeNavigation = useTreeNavigation({
-    items: treeItems,
-    fallbackKey: current === undefined ? undefined : `session:${current}`,
-    onToggle: toggleTreeGroup,
-  })
   const workspaceDropAtListStart = rootGroups[0]?.workspaceId !== undefined
     && workspaceDrag?.over?.id === rootGroups[0].workspaceId
     && workspaceDrag.over.half === 'before'
@@ -615,66 +586,59 @@ function SessionTree({
           setGroupExpanded={setGroupExpanded}
           startSession={startSession}
           drag={workspaceDragProps}
-          level={depth + 1}
-          treeItem={treeNavigation.itemProps(`workspace:${group.key}`)}
-        />
-        {childRows.length > 0 && (
-          <div role="group">
-            {childRows}
-          </div>
-        )}
-        {sessions.map((node) => {
-        // Session drag never leaves its browser-local account, and pinned
-        // rows reorder only within their leading pinned block.
-          const sameGroupDrag = drag !== null && drag.accountKey === group.key
-          const compatibleTarget = sameGroupDrag && drag.pinned === node.pinned
-          const normalizeHalf = (half: 'before' | 'after'): 'before' | 'after' =>
-            node.blank ? 'after' : half
-          const dragProps = {
-            start: () => {
-              sessionDropCommitted.current = false
-              setDrag({ accountKey: group.key, sessionId: node.id, pinned: node.pinned, over: null })
-            },
-            active: compatibleTarget,
-            marker: sameGroupDrag && drag.over?.id === node.id ? drag.over.half : null,
-            hover: (half: 'before' | 'after') => {
-            /* v8 ignore next -- narrowing guard: Rows gates hover on `active`, which is false while the drag state is null. */
-              setDrag(d => (d === null ? d : {
-                ...d, over: { id: node.id, half: normalizeHalf(half) },
-              }))
-            },
-            drop: (half: 'before' | 'after') => {
-            /* v8 ignore next -- narrowing guard: Rows gates drop on `active`, which is false while the drag state is null. */
-              if (drag === null) return
-              commitSessionDrag(drag, { id: node.id, half: normalizeHalf(half) })
-            },
-            end: (claimed: boolean) => {
-              if (!claimed && drag?.over !== null && drag?.over !== undefined) commitSessionDrag(drag, drag.over)
-              else setDrag(null)
-              sessionDropCommitted.current = false
-            },
-          }
-          return (
-            <SessionNodeItem
-              key={node.id}
-              node={node}
-              currentId={current}
-              now={now}
-              onOpen={open}
-              onRenameRequest={onSessionRenameRequest}
-              renderSlot={renderSlot}
-              renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-              useContextMenuOpener={useContextMenuOpener}
-              onReveal={node.id === revealSessionId && group.key === revealGroup ? revealSession : undefined}
-              drag={dragProps}
-              home={home}
-              useSessionAccess={useSessionAccess}
-              level={depth + 2}
-              treeItem={treeNavigation.itemProps(`session:${node.id}`)}
-              t={t}
-            />
-          )
-        })}
+        >
+          {childRows}
+          {sessions.map((node) => {
+            // Session drag never leaves its browser-local account, and pinned
+            // rows reorder only within their leading pinned block.
+            const sameGroupDrag = drag !== null && drag.accountKey === group.key
+            const compatibleTarget = sameGroupDrag && drag.pinned === node.pinned
+            const normalizeHalf = (half: 'before' | 'after'): 'before' | 'after' =>
+              node.blank ? 'after' : half
+            const dragProps = {
+              start: () => {
+                sessionDropCommitted.current = false
+                setDrag({ accountKey: group.key, sessionId: node.id, pinned: node.pinned, over: null })
+              },
+              active: compatibleTarget,
+              marker: sameGroupDrag && drag.over?.id === node.id ? drag.over.half : null,
+              hover: (half: 'before' | 'after') => {
+                /* v8 ignore next -- narrowing guard: Rows gates hover on `active`, which is false while the drag state is null. */
+                setDrag(d => (d === null ? d : {
+                  ...d, over: { id: node.id, half: normalizeHalf(half) },
+                }))
+              },
+              drop: (half: 'before' | 'after') => {
+                /* v8 ignore next -- narrowing guard: Rows gates drop on `active`, which is false while the drag state is null. */
+                if (drag === null) return
+                commitSessionDrag(drag, { id: node.id, half: normalizeHalf(half) })
+              },
+              end: (claimed: boolean) => {
+                if (!claimed && drag?.over !== null && drag?.over !== undefined) commitSessionDrag(drag, drag.over)
+                else setDrag(null)
+                sessionDropCommitted.current = false
+              },
+            }
+            return (
+              <SessionNodeItem
+                key={node.id}
+                node={node}
+                currentId={current}
+                now={now}
+                onOpen={open}
+                onRenameRequest={onSessionRenameRequest}
+                renderSlot={renderSlot}
+                renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
+                useContextMenuOpener={useContextMenuOpener}
+                onReveal={node.id === revealSessionId && group.key === revealGroup ? revealSession : undefined}
+                drag={dragProps}
+                home={home}
+                useSessionAccess={useSessionAccess}
+                t={t}
+              />
+            )
+          })}
+        </GroupProjectRow>
         {collapsed.hiddenCount > 0 && (
           <button
             type="button"
@@ -706,19 +670,23 @@ function SessionTree({
   return (
     <HoverCardGroup className={clsx(css.treeBody, css.wide)}>
       {workspaceDropAtListStart && <span className={css.listTopDropIndicator} aria-hidden="true" />}
-      <AnimatedRows
-        className={clsx(css.list, workspaceDropAtListStart && css.listTopDropActive)}
-        role="tree"
+      <TreeView
+        className={css.treeView}
         label={t('section.sessions')}
-        rowKeys={rowKeys}
-        ready={list.phase === 'ready' && workspaceReady && !nativeDragActive}
-        resetKey={JSON.stringify([animationResetKey, watermarkMotionKey])}
+        defaultActiveKey={current === undefined ? undefined : `session:${current}`}
       >
-        {groups.length === 0 && (
-          <EmptySessions rowState={rowState} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t} />
-        )}
-        {groupRows}
-      </AnimatedRows>
+        <AnimatedRows
+          className={clsx(css.list, workspaceDropAtListStart && css.listTopDropActive)}
+          rowKeys={rowKeys}
+          ready={list.phase === 'ready' && workspaceReady && !nativeDragActive}
+          resetKey={JSON.stringify([animationResetKey, watermarkMotionKey])}
+        >
+          {groups.length === 0 && (
+            <EmptySessions rowState={rowState} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t} />
+          )}
+          {groupRows}
+        </AnimatedRows>
+      </TreeView>
     </HoverCardGroup>
   )
 }
@@ -763,10 +731,6 @@ function FlatList({
   const currentId = panelActive
     ? undefined
     : currentRowSessionId(list)
-  const treeNavigation = useTreeNavigation({
-    items: rows.map(node => ({ key: `session:${node.id}`, level: 1 })),
-    fallbackKey: currentId === undefined ? undefined : `session:${currentId}`,
-  })
   const commitDrag = (activeDrag: DragState, over: NonNullable<DragState['over']>): void => {
     if (dropCommitted.current) return
     dropCommitted.current = true
@@ -777,63 +741,65 @@ function FlatList({
   const now = Date.now()
   return (
     <HoverCardGroup className={clsx(css.treeBody, css.wide)}>
-      <AnimatedRows
-        className={clsx(css.list, css.flatList)}
-        role="tree"
+      <TreeView
+        className={css.treeView}
         label={t('section.sessions')}
-        rowKeys={rows.length === 0 ? ['empty'] : rows.map(row => `session:${row.id}`)}
-        ready={list.phase === 'ready' && workspaceReady && drag === null}
-        resetKey={animationResetKey}
+        defaultActiveKey={currentId === undefined ? undefined : `session:${currentId}`}
       >
-        {rows.length === 0 && (
-          <EmptySessions rowState={rowState} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t} />
-        )}
-        {rows.map((node) => {
-          const active = drag !== null && drag.pinned === node.pinned
-          const normalizeHalf = (half: 'before' | 'after'): 'before' | 'after' =>
-            node.blank ? 'after' : half
-          return (
-            <SessionNodeItem
-              key={node.id}
-              node={node}
-              currentId={currentId}
-              now={now}
-              onOpen={open}
-              onRenameRequest={onSessionRenameRequest}
-              renderSlot={renderSlot}
-              renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-              useContextMenuOpener={useContextMenuOpener}
-              onReveal={node.id === revealSessionId ? revealSession : undefined}
-              useSessionAccess={useSessionAccess}
-              level={1}
-              treeItem={treeNavigation.itemProps(`session:${node.id}`)}
-              drag={{
-                start: () => {
-                  dropCommitted.current = false
-                  setDrag({ accountKey: FLAT_SESSION_ORDER_KEY, sessionId: node.id, pinned: node.pinned, over: null })
-                },
-                active,
-                marker: active && drag.over?.id === node.id ? drag.over.half : null,
-                hover: (half) => {
-                  setDrag(current => current === null ? current : {
-                    ...current, over: { id: node.id, half: normalizeHalf(half) },
-                  })
-                },
-                drop: (half) => {
-                  if (drag !== null) commitDrag(drag, { id: node.id, half: normalizeHalf(half) })
-                },
-                end: (claimed) => {
-                  if (!claimed && drag?.over !== null && drag?.over !== undefined) commitDrag(drag, drag.over)
-                  else setDrag(null)
-                  dropCommitted.current = false
-                },
-              }}
-              home={home}
-              t={t}
-            />
-          )
-        })}
-      </AnimatedRows>
+        <AnimatedRows
+          className={clsx(css.list, css.flatList)}
+          rowKeys={rows.length === 0 ? ['empty'] : rows.map(row => `session:${row.id}`)}
+          ready={list.phase === 'ready' && workspaceReady && drag === null}
+          resetKey={animationResetKey}
+        >
+          {rows.length === 0 && (
+            <EmptySessions rowState={rowState} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t} />
+          )}
+          {rows.map((node) => {
+            const active = drag !== null && drag.pinned === node.pinned
+            const normalizeHalf = (half: 'before' | 'after'): 'before' | 'after' =>
+              node.blank ? 'after' : half
+            return (
+              <SessionNodeItem
+                key={node.id}
+                node={node}
+                currentId={currentId}
+                now={now}
+                onOpen={open}
+                onRenameRequest={onSessionRenameRequest}
+                renderSlot={renderSlot}
+                renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
+                useContextMenuOpener={useContextMenuOpener}
+                onReveal={node.id === revealSessionId ? revealSession : undefined}
+                useSessionAccess={useSessionAccess}
+                drag={{
+                  start: () => {
+                    dropCommitted.current = false
+                    setDrag({ accountKey: FLAT_SESSION_ORDER_KEY, sessionId: node.id, pinned: node.pinned, over: null })
+                  },
+                  active,
+                  marker: active && drag.over?.id === node.id ? drag.over.half : null,
+                  hover: (half) => {
+                    setDrag(current => current === null ? current : {
+                      ...current, over: { id: node.id, half: normalizeHalf(half) },
+                    })
+                  },
+                  drop: (half) => {
+                    if (drag !== null) commitDrag(drag, { id: node.id, half: normalizeHalf(half) })
+                  },
+                  end: (claimed) => {
+                    if (!claimed && drag?.over !== null && drag?.over !== undefined) commitDrag(drag, drag.over)
+                    else setDrag(null)
+                    dropCommitted.current = false
+                  },
+                }}
+                home={home}
+                t={t}
+              />
+            )
+          })}
+        </AnimatedRows>
+      </TreeView>
     </HoverCardGroup>
   )
 }
@@ -907,14 +873,10 @@ function SearchResults({
   const currentId = panelActive
     ? undefined
     : currentRowSessionId(list)
-  const treeNavigation = useTreeNavigation({
-    items: results.items.map(result => ({ key: `search:${result.id}`, level: 1 })),
-  })
-
   return (
     <div className={clsx(css.treeBody, css.wide)}>
       <div className={css.list}>
-        <div className={css.searchTree} role="tree" aria-label={t('search.results.aria')}>
+        <TreeView className={css.searchTree} label={t('search.results.aria')}>
           {results.items.map(result => (
             <SearchResultItem
               key={result.id}
@@ -923,11 +885,10 @@ function SearchResults({
               onOpen={open}
               onUnarchive={onUnarchive}
               useSessionAccess={useSessionAccess}
-              treeItem={treeNavigation.itemProps(`search:${result.id}`)}
               t={t}
             />
           ))}
-        </div>
+        </TreeView>
         {pending && (
           /* Two skeleton rows on an empty list, one when local matches already
              show and only the content hits are outstanding. */

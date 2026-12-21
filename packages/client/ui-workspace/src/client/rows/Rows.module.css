@@ -15,6 +15,27 @@
   color: var(--dsw-alias-label-primary);
 }
 
+.treeRow {
+  position: relative;
+}
+
+@media (hover: hover) {
+  .treeRow:hover .projectRow {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.treeRow:focus-within .rowActions,
+.treeRow.menuOpen .rowActions {
+  display: inline-flex;
+}
+
+@media (hover: hover) {
+  .treeRow:hover .rowActions {
+    display: inline-flex;
+  }
+}
+
 @media (hover: hover) {
   .projectRow:hover {
     background-color: var(--dsw-alias-interactive-bg-hover);

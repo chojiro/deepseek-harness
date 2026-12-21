@@ -96,15 +96,36 @@ function dragEnd(row: Element, dropEffect: DataTransfer['dropEffect'] = 'none'):
 
 /** jsdom lacks DragEvent — the fireEvent fallback drops clientY, so pin it on the built event. */
 function fireDrag(row: HTMLElement, kind: 'dragOver' | 'drop', clientY: number): void {
-  const event = kind === 'dragOver' ? createEvent.dragOver(row) : createEvent.drop(row)
+  const target = dragTarget(row)
+  const event = kind === 'dragOver' ? createEvent.dragOver(target) : createEvent.drop(target)
   Object.defineProperty(event, 'clientY', { value: clientY })
   Object.defineProperty(event, 'dataTransfer', { value: { effectAllowed: '', dropEffect: '' } })
-  fireEvent(row, event)
+  fireEvent(target, event)
 }
 
 function dragData(): Pick<DataTransfer, 'effectAllowed' | 'dropEffect' | 'setData' | 'setDragImage'> {
   return { effectAllowed: 'uninitialized', dropEffect: 'none', setData: vi.fn(), setDragImage: vi.fn() }
 }
+
+function dragTarget(element: Element | Node | Document | Window): Element | Node | Document | Window {
+  if (!(element instanceof Element)) return element
+  return element.matches('[role="treeitem"], [data-tree-row-key]')
+    ? element.querySelector('[data-tree-label]') ?? element
+    : element
+}
+
+function treeLabel(row: Element): HTMLElement {
+  return row.querySelector<HTMLElement>('[data-tree-label]')!
+}
+
+const dragStart = fireEvent.dragStart
+const dragOver = fireEvent.dragOver
+const drop = fireEvent.drop
+const dragEndEvent = fireEvent.dragEnd
+fireEvent.dragStart = (element, init) => dragStart(dragTarget(element), init)
+fireEvent.dragOver = (element, init) => dragOver(dragTarget(element), init)
+fireEvent.drop = (element, init) => drop(dragTarget(element), init)
+fireEvent.dragEnd = (element, init) => dragEndEvent(dragTarget(element), init)
 
 // The default child stub: an open directory flow shows its marker; the two
 // Session row lists stay empty (their entries have their own spec). A stub
@@ -352,7 +373,7 @@ describe('WorkspaceBrowser', () => {
         }])),
         useHostInfo: selector => selector({ home: '/home/u', isLoopback: true }),
       })
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(screen.getByText('Project'))
       act(() => { vi.advanceTimersByTime(800) })
       expect(screen.getByText('~/Documents/project')).toBeTruthy()
     } finally {
@@ -913,7 +934,7 @@ describe('WorkspaceBrowser', () => {
         running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false, ...value,
       }]]))
     const expectVisible = (count: number) => {
-      expect(screen.getAllByRole('treeitem').map(row => within(row).getByText(/^(alpha|session-\d+)$/u).textContent))
+      expect(screen.getAllByRole('treeitem').map(row => row.querySelector('[data-tree-label] [class*="title"]')?.textContent))
         .toEqual(['alpha', ...items.slice(0, count).map(item => item.displayTitle)])
     }
     fireEvent.click(screen.getByText('alpha'))
@@ -1412,7 +1433,7 @@ describe('WorkspaceBrowser', () => {
     fireEvent.click(screen.getByText('alpha'))
     expect(screen.getByText('child-s')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /展开|收起/ })).toBeNull()
-    expect(screen.getByText('child-s').closest('[role="treeitem"]')?.getAttribute('draggable')).toBe('true')
+    expect(treeLabel(screen.getByText('child-s').closest('[role="treeitem"]')!).getAttribute('draggable')).toBe('true')
   })
 
   it('expands the target group before starting a session from its ＋', () => {
@@ -1535,7 +1556,7 @@ describe('WorkspaceBrowser', () => {
     ], { main: sid('blank') })) })
     expect(names()).toEqual(['blank', 'mid', 'old'])
     const ordinaryBlank = screen.getByText('blank').closest('[role="treeitem"]') as HTMLElement
-    expect(ordinaryBlank.draggable).toBe(true)
+    expect(treeLabel(ordinaryBlank).draggable).toBe(true)
     const restoredOld = screen.getByText('old').closest('[role="treeitem"]') as HTMLElement
     restoredOld.getBoundingClientRect = () => old.getBoundingClientRect()
     fireEvent.dragStart(ordinaryBlank, { dataTransfer: dragData() })
@@ -1681,7 +1702,7 @@ describe('WorkspaceBrowser', () => {
       expect(targetRow).toBeTruthy()
       expect(screen.getByRole('button', { name: '收起' })).toBeTruthy()
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
-      expect(scrollIntoView.mock.instances.at(-1)).toBe(targetRow)
+      expect(scrollIntoView.mock.instances.at(-1)).toBe(targetRow!.parentElement)
     } finally {
       vi.useRealTimers()
     }
@@ -1715,7 +1736,7 @@ describe('WorkspaceBrowser', () => {
       expect(screen.getByText('Needle session')).toBeTruthy()
     })
     const targetRow = screen.getByText('Needle session').closest('[role="treeitem"]')
-    expect(scrollIntoView.mock.instances.at(-1)).toBe(targetRow)
+    expect(scrollIntoView.mock.instances.at(-1)).toBe(targetRow!.parentElement)
     expect(screen.getByRole('button', { name: '收起' })).toBeTruthy()
   })
 
@@ -1748,7 +1769,7 @@ describe('WorkspaceBrowser', () => {
       expect(screen.getByText('Needle session')).toBeTruthy()
     })
     const targetRow = screen.getByText('Needle session').closest('[role="treeitem"]')
-    expect(scrollIntoView.mock.instances.at(-1)).toBe(targetRow)
+    expect(scrollIntoView.mock.instances.at(-1)).toBe(targetRow!.parentElement)
     expect(b.store.getSnapshot().groupExpansion).not.toHaveProperty('stale')
   })
 
@@ -1766,7 +1787,9 @@ describe('WorkspaceBrowser', () => {
     expect(input.value).toBe('')
     expect(screen.getByText('session-11')).toBeTruthy()
     expect(screen.queryByText('session-12')).toBeNull()
-    expect(scrollIntoView.mock.instances.at(-1)).toBe(screen.getByText('session-11').closest('[role="treeitem"]'))
+    expect(scrollIntoView.mock.instances.at(-1)).toBe(
+      screen.getByText('session-11').closest('[role="treeitem"]')?.parentElement,
+    )
     fireEvent.click(screen.getByRole('button', { name: '展开其余 6 个会话' }))
     expect(screen.getByText('session-16')).toBeTruthy()
     fireEvent.click(screen.getByText('alpha'))
@@ -1849,7 +1872,7 @@ describe('WorkspaceBrowser', () => {
     const targetRow = screen.getByText('Needle session').closest('[role="treeitem"]')
     expect(targetRow).toBeTruthy()
     expect(screen.queryByText('alpha')).toBeNull()
-    expect(scrollIntoView.mock.instances.at(-1)).toBe(targetRow)
+    expect(scrollIntoView.mock.instances.at(-1)).toBe(targetRow!.parentElement)
     expect(b.store.getSnapshot().groupExpansion).toEqual({})
   })
 
@@ -2178,10 +2201,7 @@ describe('WorkspaceBrowser', () => {
     })
     fireEvent.click(screen.getByText('beta'))
     const source = screen.getByText('tail').closest('[role="treeitem"]') as HTMLElement
-    let targetSection = screen.getByText('beta').closest('[role="treeitem"]')?.parentElement as HTMLElement
-    while (targetSection.parentElement?.getAttribute('role') !== 'tree') {
-      targetSection = targetSection.parentElement as HTMLElement
-    }
+    const targetSection = screen.getByText('beta').closest<HTMLElement>('[class*="groupSection"]')!
     targetSection.getBoundingClientRect = () => ({
       top: 100, bottom: 300, left: 0, right: 200, width: 200, height: 200, x: 0, y: 100, toJSON: () => ({}),
     })
@@ -2200,18 +2220,14 @@ describe('WorkspaceBrowser', () => {
       ])),
     })
     const source = screen.getByText('beta').closest('[role="treeitem"]') as HTMLElement
-    let firstSection = screen.getByText('alpha').closest('[role="treeitem"]')?.parentElement as HTMLElement
-    while (firstSection.parentElement?.getAttribute('role') !== 'tree') {
-      firstSection = firstSection.parentElement as HTMLElement
-    }
+    const firstSection = screen.getByText('alpha').closest<HTMLElement>('[class*="groupSection"]')!
     firstSection.getBoundingClientRect = () => ({
       top: 100, bottom: 134, left: 0, right: 200, width: 200, height: 34, x: 0, y: 100, toJSON: () => ({}),
     })
     fireEvent.dragStart(source, { dataTransfer: dragData() })
     fireDrag(firstSection, 'dragOver', 105)
     expect(firstSection.parentElement?.className).toContain('listTopDropActive')
-    const marker = firstSection.parentElement?.previousElementSibling
-    expect(marker?.className).toContain('listTopDropIndicator')
+    expect(firstSection.closest('[class*="treeBody"]')?.querySelector('[class*="listTopDropIndicator"]')).toBeTruthy()
   })
 
   it('accepts a document-level drop and commits the last Workspace marker on drag end', () => {
@@ -2225,10 +2241,7 @@ describe('WorkspaceBrowser', () => {
       insertWorkspaceBefore,
     })
     const source = screen.getByText('tail').closest('[role="treeitem"]') as HTMLElement
-    let target = screen.getByText('beta').closest('[role="treeitem"]')?.parentElement as HTMLElement
-    while (target.parentElement?.getAttribute('role') !== 'tree') {
-      target = target.parentElement as HTMLElement
-    }
+    const target = screen.getByText('beta').closest<HTMLElement>('[class*="groupSection"]')!
     target.getBoundingClientRect = () => ({
       top: 100, bottom: 134, left: 0, right: 200, width: 200, height: 34, x: 0, y: 100, toJSON: () => ({}),
     })
@@ -2893,7 +2906,7 @@ describe('Workspace tree grouping', () => {
     dragEnd(source)
     expect(b.props.insertWorkspaceBefore).toHaveBeenCalledExactlyOnceWith(root.workspaceId, undefined)
     rerender(b, { useWorkspaces: hook(workspaceState([team, child, other, outside, root])) })
-    expect(screen.getAllByRole('treeitem').map(row => row.textContent)).toEqual([
+    expect(screen.getAllByRole('treeitem').map(row => treeLabel(row).querySelector('[class*="title"]')?.textContent)).toEqual([
       'outside', 'Projects', 'Team', 'Child', 'other',
     ])
     expect(within(section('Team')).getByText('Child')).toBeTruthy()
