@@ -1,3 +1,4 @@
-- tree "Sessions":
-  - treeitem "workspace" [expanded]
-  - treeitem "Ask a research subagent to" [selected]
+- navigation "Sessions":
+  - tree "Sessions":
+    - treeitem "workspace" [expanded]
+    - treeitem "Ask a research subagent to" [selected]

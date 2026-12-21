@@ -561,6 +561,7 @@ describe('WorkspaceBrowser', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '单列表' }))
     // Store-driven flip: title changes, rows flatten newest-first, headers gone.
     expect(b.store.getSnapshot().groupBy).toBe('flat')
+    expect(screen.getByRole('navigation', { name: '会话' })).toBeTruthy()
     expect(screen.getByText('会话')).toBeTruthy()
     expect(screen.queryByText('alpha')).toBeNull()
     expect(screen.getByText('alpha-s')).toBeTruthy()
@@ -826,6 +827,7 @@ describe('WorkspaceBrowser', () => {
     })
     const alpha = screen.getByText('alpha').closest<HTMLElement>('[role="treeitem"]')!
     const beta = screen.getByText('beta').closest<HTMLElement>('[role="treeitem"]')!
+    expect(screen.getByRole('navigation', { name: '会话' })).toBeTruthy()
     expect(screen.getByRole('tree', { name: '会话' })).toBeTruthy()
     expect([alpha.getAttribute('aria-level'), beta.getAttribute('aria-level')]).toEqual(['1', '1'])
     expect(alpha.tabIndex).toBe(0)

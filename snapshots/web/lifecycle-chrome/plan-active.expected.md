@@ -11,9 +11,10 @@
 - textbox "Search session names"
 - button "View options"
 - button "Add workspace"
-- tree "Sessions":
-  - treeitem "workspace" [expanded]
-  - treeitem "New Session" [selected]
+- navigation "Sessions":
+  - tree "Sessions":
+    - treeitem "workspace" [expanded]
+    - treeitem "New Session" [selected]
 - button "Account menu": More
 - banner:
   - button "Open right sidebar"
