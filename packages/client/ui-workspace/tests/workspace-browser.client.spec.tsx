@@ -3241,7 +3241,7 @@ describe('WorkspaceBrowser external session sources', () => {
     })
     act(() => { b.store.actions.setGroupExpanded('alpha', true) })
     const rows = () => [
-      ...b.view.container.querySelectorAll<HTMLElement>('[data-row-key^="session:"], [data-external-source="codex"]'),
+      ...b.view.container.querySelectorAll<HTMLElement>('[data-row-key^="session:"], [data-row-key^="external:"]'),
     ].map(row => row.getAttribute('data-row-key'))
     expect(rows()).toEqual(['session:native-one'])
 
