@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": "Remember the project requirements: imple"
+  - text: "Remember the project requirements: imple"
   - text: Minimal mode
   - button "Session panel"
   - button "More actions"

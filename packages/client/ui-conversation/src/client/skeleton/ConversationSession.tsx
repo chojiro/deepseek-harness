@@ -157,7 +157,7 @@ export function ConversationSessionHeader({
         {!hideChrome && (
           <>
             <div className={css.titleCluster}>
-              <nav className={css.crumbs} aria-label={t('session.hierarchy')}>
+              <div className={css.crumbs} data-session-hierarchy>
                 {ancestry.map((summary, index) => {
                   const last = index === ancestry.length - 1
                   // The current crumb has no navigation, so it is plain text
@@ -210,7 +210,7 @@ export function ConversationSessionHeader({
                   )
                 })}
                 {ancestry.length === 0 && <span className={css.crumbCurrent}>{sessionId}</span>}
-              </nav>
+              </div>
               <div className={css.headerActions}>
                 {renderSlot('conversation.session.header.actions', {})}
               </div>

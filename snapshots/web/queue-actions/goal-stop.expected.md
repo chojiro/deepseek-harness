@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Queue item to remove
+  - text: Queue item to remove
   - text: Standard mode
   - button "Session panel"
   - button "More actions"

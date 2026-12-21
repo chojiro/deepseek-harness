@@ -1,10 +1,9 @@
 - banner:
-  - navigation "Session hierarchy":
-    - button "Ask a research subagent to"
-    - text: /
-    - 'button "Switch subagent: event-sourcing researcher"': event-sourcing researcher
-    - text: /
-    - 'button "Switch subagent: example editor"': example editor
+  - button "Ask a research subagent to"
+  - text: /
+  - 'button "Switch subagent: event-sourcing researcher"': event-sourcing researcher
+  - text: /
+  - 'button "Switch subagent: example editor"': example editor
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"

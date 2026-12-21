@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": workspace
+  - text: workspace
   - text: Standard mode
   - button "Session panel"
   - button "More actions"

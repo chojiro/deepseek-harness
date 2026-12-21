@@ -1,5 +1,5 @@
 - banner:
-  - navigation "セッション階層": "Using ONE run_code program: run"
+  - text: "Using ONE run_code program: run"
   - text: PTC モード
   - button "セッションパネル"
   - button "その他の操作"

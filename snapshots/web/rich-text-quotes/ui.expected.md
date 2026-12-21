@@ -1,5 +1,5 @@
 - banner:
-  - navigation "Session hierarchy": Quote history
+  - text: Quote history
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
