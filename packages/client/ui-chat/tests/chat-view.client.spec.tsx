@@ -3082,7 +3082,8 @@ describe('ChatView', () => {
     const builder = new ChatSnapshotBuilder()
     const snapshot = builder.replace({ nodes: [...base.nodes.values()], timeline: base.timeline })
     const firstStep = [...snapshot.nodes.values()]
-      .find(node => node.kind === 'assistant-step' && node.data.step === 1)
+      .find(node => node.kind === 'assistant-step' && (node.data as { step?: number }).step === 1) as
+      ChatNode<'assistant-step'> | undefined
     if (firstStep?.kind !== 'assistant-step') throw new Error('step 1 assistant is unavailable')
     const source = snapshot.nodes.processSource(firstStep.key)
     expect(source.getSnapshot()?.interleavedAnswerSteps).toEqual([2])
