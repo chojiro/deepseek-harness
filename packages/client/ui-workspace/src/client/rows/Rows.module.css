@@ -162,11 +162,11 @@
 }
 
 @media (hover: hover) {
-  .externalRow:hover .rowResting {
+  .sessionRow.externalRow:hover .rowResting {
     display: inline-flex;
   }
 
-  .externalRow:hover .title {
+  .sessionRow.externalRow:hover .title {
     text-overflow: ellipsis;
   }
 }

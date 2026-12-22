@@ -765,29 +765,27 @@ export function ExternalSessionNodeItem({
   t: RowTranslate
 }) {
   const timestamp = row.updatedAt === undefined ? Number.NaN : Date.parse(row.updatedAt)
+  const activate = useCallback((): void => { onOpen(sourceId, row.id) }, [onOpen, sourceId, row.id])
   return (
-    <div
-      data-row-key={`external:${sourceId}:${row.id}`}
-      data-external-source={sourceId}
-      className={clsx(css.sessionRow, css.externalRow)}
-      role="treeitem"
-      tabIndex={0}
-      onClick={() => { onOpen(sourceId, row.id) }}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
-        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        event.preventDefault()
-        onOpen(sourceId, row.id)
-      }}
-    >
-      <span className={css.slot} aria-hidden="true" />
-      <span className={css.title}>{row.title || t('session.untitled')}</span>
-      <span className={css.rowResting}>
-        {Number.isFinite(timestamp) && (
-          <span className={clsx(css.time, css.timestamp)}>{timeLabel(timestamp, now, t)}</span>
-        )}
-        <span className={css.externalSource}>{sourceLabel}</span>
-      </span>
-    </div>
+    <TreeItem
+      itemKey={`external:${sourceId}:${row.id}`}
+      className={css.treeRow}
+      labelClassName={clsx(css.sessionRow, css.externalRow)}
+      label={(
+        <>
+          <span className={css.slot} aria-hidden="true" />
+          <span className={css.title}>{row.title || t('session.untitled')}</span>
+          <span className={css.rowResting} aria-hidden="true">
+            {Number.isFinite(timestamp) && (
+              <span className={clsx(css.time, css.timestamp)}>{timeLabel(timestamp, now, t)}</span>
+            )}
+            <span className={css.externalSource}>{sourceLabel}</span>
+          </span>
+        </>
+      )}
+      onActivate={activate}
+      rowAttributes={{ 'data-row-key': `external:${sourceId}:${row.id}` }}
+      itemAttributes={{ 'data-external-source': sourceId }}
+    />
   )
 }
