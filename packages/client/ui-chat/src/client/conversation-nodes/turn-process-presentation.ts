@@ -25,7 +25,6 @@ function samePresentation(
     && left.hasNonReplyProcess === right.hasNonReplyProcess
     && left.hasFoldableProcess === right.hasFoldableProcess
     && left.hasInterleavedInput === right.hasInterleavedInput
-    && left.hasInterleavedUserInput === right.hasInterleavedUserInput
     && sameNumbers(left.interleavedAnswerSteps, right.interleavedAnswerSteps))
 }
 
@@ -48,7 +47,7 @@ function interleavedAnswerSteps(
   for (const key of keys) {
     const node = nodes.get(key) as ChatNode | undefined
     if (node === undefined || !isVisibleChatNode(node)) continue
-    if (node.kind === 'user' && isAtOrOutside(node, 'input')) {
+    if (isAtOrOutside(node, 'input')) {
       inputs += 1
       if (inputs > 1 && candidate !== undefined) answers.push(candidate)
       candidate = undefined
@@ -92,14 +91,12 @@ function derivePresentation(
   let hasExternalProcess = false
   let hasNonReplyProcess = false
   let hasInterleavedInput = false
-  let hasInterleavedUserInput = false
   for (const key of keys) {
     const node = nodes.get(key) as ChatNode | undefined
     if (node === undefined || !isVisibleChatNode(node) || node.kind === 'turn-process') continue
     if (isAtOrOutside(node, 'input')
       && (openingHumanAnchor === undefined || node.anchorSeq > openingHumanAnchor)) {
       hasInterleavedInput = true
-      if (node.kind === 'user') hasInterleavedUserInput = true
     }
     if (isAtOrOutside(node, 'turn')
       || node.anchorSeq < spec.processStartSeq
@@ -113,7 +110,7 @@ function derivePresentation(
       }
     }
   }
-  const answers = hasInterleavedUserInput ? interleavedAnswerSteps(keys, nodes, spec) : []
+  const answers = hasInterleavedInput ? interleavedAnswerSteps(keys, nodes, spec) : []
   let hasFoldableProcess = false
   for (const key of keys) {
     const node = nodes.get(key) as ChatNode | undefined
@@ -137,7 +134,6 @@ function derivePresentation(
     hasNonReplyProcess,
     hasFoldableProcess,
     hasInterleavedInput,
-    hasInterleavedUserInput,
     interleavedAnswerSteps: answers,
   }
 }

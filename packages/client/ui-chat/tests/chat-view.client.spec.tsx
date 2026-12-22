@@ -1012,7 +1012,7 @@ describe('ChatView', () => {
     for (const mode of ['standard', 'detailed', 'compact', 'detailed'] as const) {
       act(() => { h.setTranscriptView(mode) })
       expect(bodies.map(body => body.hasAttribute('hidden'))).toEqual([false, true, mode !== 'detailed'])
-      expect(headers.map(header => header.closest('[hidden]') !== null)).toEqual([false, false, mode === 'detailed'])
+      expect(headers.map(header => header.closest('[hidden]') !== null)).toEqual([true, true, mode === 'detailed'])
       expect([...view.container.querySelectorAll('[data-chat-group-key]')]).toEqual(roots)
     }
 
@@ -1906,7 +1906,7 @@ describe('ChatView', () => {
       expect(scroller.scrollTop).toBe(expectedScroll)
       expect(view.container.querySelector('[data-chat-node-key="fixture:tool:retained"]')).toBe(old)
       expect(old.closest('[data-chat-group-key]')).toBe(group)
-      expect(control.disabled).toBe(true)
+      expect(control.disabled).toBe(false)
       expect(group.hasAttribute('hidden')).toBe(false)
       expect(header.getAttribute('aria-expanded')).toBe(String(anchor === 'node'))
       expect(view.container.querySelector('[data-chat-flow-kind="steering"]')?.closest('[data-chat-group-key]')).toBeNull()
@@ -1984,8 +1984,8 @@ describe('ChatView', () => {
     expect(rows.indexOf(control)).toBeLessThan(rows.indexOf(steer))
     expect(rows.indexOf(steer)).toBeLessThan(rows.indexOf(answer))
     expect(first.getBoundingClientRect().top).toBe(top)
-    expect(scroller.scrollTop).toBe(hasSteering ? 160 : 120)
-    expect([...column.querySelectorAll('[data-chat-group-key]')].every(group => !group.hasAttribute('hidden'))).toBe(true)
+    expect(scroller.scrollTop).toBe(hasSteering ? 80 : 40)
+    expect([...column.querySelectorAll('[data-chat-group-key]')].every(group => group.hasAttribute('hidden'))).toBe(true)
     expect(h.chatScroll.read()?.anchorKey).toBe(first.dataset.chatAnchorKey)
     expect(first.isConnected).toBe(true)
     expect(view.container.querySelector('[data-chat-node-key="fixture:assistant:6"]')).toBe(answer)
@@ -3027,6 +3027,25 @@ describe('ChatView', () => {
     expect(view.getByText('final thinking').closest('[hidden]')).not.toBeNull()
   })
 
+  it('folds a completed turn after a mid-turn steering message', () => {
+    const h = makeHarness({
+      nodes: [
+        userInTurn(1, 'initial prompt', 1),
+        reasoningAssistant(2, 'working before steering', 1, 1),
+        steering(3, 'use live memories', 1),
+        assistant(4, 'final answer', 1, 2),
+      ],
+      turnEnds: new Map([[1, 5]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    act(() => { h.setFoldedReplies('final') })
+    expect(turnProcessControl(view.container)?.disabled).toBe(false)
+    expect(view.getByText('initial prompt').closest('[hidden]')).toBeNull()
+    expect(view.getByText('use live memories').closest('[hidden]')).toBeNull()
+    expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
+    expect(view.getByText('working before steering').closest('[hidden]')).not.toBeNull()
+  })
+
   it('does not offer a completed control when section answers leave no process to fold', () => {
     const h = makeHarness({
       nodes: [
@@ -3268,7 +3287,7 @@ describe('ChatView', () => {
   })
 
   it.each(['compact', 'standard', 'detailed'] as const)(
-    'preserves steering-separated process groups in %s mode after Turn completion', (mode) => {
+    'folds steering-separated process groups in %s mode after Turn completion', (mode) => {
       const nodes = [
         userInTurn(1, 'question', 1),
         reasoningAssistant(2, 'first analysis', 1, 1),
@@ -3298,33 +3317,48 @@ describe('ChatView', () => {
 
       act(() => { h.set({ chat: project(true), running: false }) })
 
-      expect(roots.map(root => root.closest('[hidden]'))).toEqual([null, null, null])
-      expect(turnProcessControl(view.container)?.disabled).toBe(true)
+      const control = turnProcessControl(view.container)!
+      expect(roots.map(root => root.closest('[hidden]') !== null)).toEqual([true, true, true])
+      expect(control.disabled).toBe(false)
+      expect(control.getAttribute('aria-expanded')).toBe('false')
       const visibleOrder = (): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>(
         '[data-chat-group-key], [data-chat-flow-kind="steering"], [data-chat-group-part="response"]',
       )].filter(row => row.closest('[hidden]') === null)
-      const order = visibleOrder()
-      expect(order).toEqual([
+      const foldedOrder = [
+        view.getByText('first progress').closest('[data-chat-flow-kind]'),
+        view.getByText('first direction').closest('[data-chat-flow-kind]'),
+        view.getByText('second progress').closest('[data-chat-flow-kind]'),
+        view.getByText('second direction').closest('[data-chat-flow-kind]'),
+        view.getByText('final answer').closest('[data-chat-flow-kind]'),
+      ]
+      expect(visibleOrder()).toEqual(foldedOrder)
+      for (const next of ['compact', 'standard', 'detailed', mode] as const) {
+        act(() => { h.setTranscriptView(next) })
+        expect(visibleOrder()).toEqual(foldedOrder)
+        expect(roots.map(root => root.closest('[hidden]') !== null)).toEqual([true, true, true])
+        expect([...view.container.querySelectorAll('[data-chat-group-key]')]).toEqual(roots)
+      }
+      act(() => { h.setTranscriptView('compact') })
+      fireEvent.click(control)
+      expect(roots.map(root => root.closest('[hidden]'))).toEqual([null, null, null])
+      expect(control.getAttribute('aria-expanded')).toBe('true')
+      const expandedOrder = [
         roots[0], view.getByText('first progress').closest('[data-chat-flow-kind]'),
         view.getByText('first direction').closest('[data-chat-flow-kind]'),
         roots[1], view.getByText('second progress').closest('[data-chat-flow-kind]'),
         view.getByText('second direction').closest('[data-chat-flow-kind]'),
         roots[2], view.getByText('final answer').closest('[data-chat-flow-kind]'),
-      ])
-      for (const next of ['compact', 'standard', 'detailed', mode] as const) {
-        act(() => { h.setTranscriptView(next) })
-        expect(visibleOrder()).toEqual(order)
-        expect([...view.container.querySelectorAll('[data-chat-group-key]')]).toEqual(roots)
-      }
-      act(() => { h.setTranscriptView('compact') })
+      ]
+      expect(visibleOrder()).toEqual(expandedOrder)
+      expect(headers.map(header => header.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false'])
       fireEvent.click(headers[1]!)
       expect(headers.map(header => header.getAttribute('aria-expanded'))).toEqual(['false', 'true', 'false'])
       expect(roots[1]!.querySelector('[data-step-process-body]')?.hasAttribute('hidden')).toBe(false)
       expect(roots[1]!.querySelector('[data-turn-process-member]')?.hasAttribute('hidden')).toBe(false)
-      expect(visibleOrder()).toEqual(order)
+      expect(visibleOrder()).toEqual(expandedOrder)
       fireEvent.click(headers[1]!)
       expect(headers.map(header => header.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false'])
-      expect(visibleOrder()).toEqual(order)
+      expect(visibleOrder()).toEqual(expandedOrder)
     },
   )
 

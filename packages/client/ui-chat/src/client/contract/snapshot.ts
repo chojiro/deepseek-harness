@@ -96,8 +96,6 @@ export interface ChatTurnProcessPresentation {
   readonly hasFoldableProcess: boolean
   /** A visible input interleaves the Turn's process output. */
   readonly hasInterleavedInput: boolean
-  /** Whether an ordinary user message (not steering) interleaves the Turn; only these may fold by section. */
-  readonly hasInterleavedUserInput: boolean
   /** Answer steps to keep visible when an interleaved turn folds section by section. */
   readonly interleavedAnswerSteps: readonly number[]
 }

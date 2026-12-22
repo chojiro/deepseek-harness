@@ -62,11 +62,8 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   const storedOpen = useStore(state => processSpec !== undefined
     && turnProcessOpen(state, processSpec, bottom === true && deferCollapse))
   const liveProcess = processPresentation !== undefined && !processPresentation.turnClosed
-  const interleavedInput = processPresentation?.hasInterleavedInput === true
-  const interleavedUserInput = processPresentation?.hasInterleavedUserInput === true
-  const interleavedBlocked = interleavedInput && !interleavedUserInput
   const interleavedAnswers = processPresentation?.interleavedAnswerSteps ?? []
-  const alwaysOpen = liveProcess || interleavedBlocked || turnProcessAlwaysOpen(routedNode)
+  const alwaysOpen = liveProcess || turnProcessAlwaysOpen(routedNode)
   const processOpen = alwaysOpen || storedOpen
   const setOpen = useCallback((open: boolean) => {
     if (processSpec !== undefined && !alwaysOpen) {
@@ -89,7 +86,6 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   // An interleaved reply is still an answer to its own user input; only fold
   // the processing/commentary around it.
   const sectionAnswer = !keepReplies
-    && interleavedUserInput
     && routedNode?.kind === 'assistant-step'
     && groupPart !== 'reasoning'
     && interleavedAnswers.includes(routedNode.data.step)
@@ -116,13 +112,13 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       spec: processSpec,
       interleavedAnswerSteps: interleavedAnswers,
       foldable,
-      hasContent: !interleavedBlocked && (processSpec.inlineReasoning || (keepReplies
+      hasContent: processSpec.inlineReasoning || (keepReplies
         ? processPresentation?.hasNonReplyProcess === true
-        : processPresentation?.hasFoldableProcess === true)),
+        : processPresentation?.hasFoldableProcess === true),
       open: processOpen,
       setOpen,
     }, [
-    foldable, interleavedBlocked, keepReplies, processOpen, processSpec, processPresentation?.interleavedAnswerSteps,
+    foldable, keepReplies, processOpen, processSpec, processPresentation?.interleavedAnswerSteps,
     processPresentation?.hasFoldableProcess, processPresentation?.hasNonReplyProcess, setOpen,
   ])
   const controllerInactive = routedNode?.kind === 'turn-process'
