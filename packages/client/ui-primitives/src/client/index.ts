@@ -146,6 +146,9 @@ export { QuotePreview } from './QuotePreview.tsx'
 export type { QuotePreviewProps, QuotePreviewRemoval, QuoteSummary } from './QuotePreview.tsx'
 export { formatQuoteText } from './markdown/quote-text.ts'
 
+export { TranscriptMessageView, TranscriptTurnView, MessageHeading, partitionTranscriptTurn } from './Transcript.tsx'
+export type { TranscriptBlock, TranscriptMessage, TranscriptLabels, TranscriptTurnPartition } from './Transcript.tsx'
+
 export type { MarkdownMenuTarget } from './markdown/MarkdownDelegate.tsx'
 
 /** Browser plugin body of the `immediately` row, which registers nothing; other bundles require the exports of this module. */

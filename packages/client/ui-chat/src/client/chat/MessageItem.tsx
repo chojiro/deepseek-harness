@@ -5,7 +5,7 @@ import type { InjectFace, PropsRenderFactories, PropsRenderSlots } from '@deepse
 import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   DisclosureRow, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
-  InspectButton, JsonBlock, StateDot,
+  InspectButton, JsonBlock, MessageHeading, StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
@@ -255,7 +255,7 @@ function UserStyleBubble({
       data-submission-echo={echo || undefined}
       data-chat-steering-batch={batchStart ? 'start' : undefined}
     >
-      <h2 className={a11yCss.visuallyHidden}>{t('message.heading.user')}</h2>
+      <MessageHeading visuallyHidden>{t('message.heading.user')}</MessageHeading>
       {renderSlotChain('conversation.chat.user.before', { source: node.data.source, kind: node.kind }, { fallback: null })}
       {renderFactorySlot('conversation.chat.user.content', {
         content: prepared,
