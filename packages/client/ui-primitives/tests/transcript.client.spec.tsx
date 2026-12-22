@@ -86,6 +86,19 @@ describe('shared transcript presentation', () => {
     expect(allReplies.process.map(message => message.id)).toEqual(['a1', 'a2:inline'])
   })
 
+  it('treats a whitespace-only assistant text block as process, not a visible reply', () => {
+    const blank: TranscriptMessage = {
+      id: 'a1', role: 'assistant',
+      blocks: [
+        { kind: 'reasoning', text: 'analysis', summary: true },
+        { kind: 'text', text: '   ' },
+      ],
+    }
+    const parts = partitionTranscriptTurn([user, blank, final], 'a2', 'completed', 'all')
+    expect(parts.visible.map(message => message.id)).toEqual(['u1', 'a2'])
+    expect(parts.process.map(message => message.id)).toEqual(['a1', 'a2:inline'])
+  })
+
   it('keeps every interleaved section answer and puts its process after the user message', () => {
     const firstAnswer: TranscriptMessage = {
       id: 'a1', role: 'assistant',

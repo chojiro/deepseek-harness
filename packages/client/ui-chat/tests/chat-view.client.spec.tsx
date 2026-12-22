@@ -3044,6 +3044,62 @@ describe('ChatView', () => {
     expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
   })
 
+  it('keeps an earlier reply across a later reasoning-only step in its section', () => {
+    const final = {
+      ...assistant(6, 'final answer', 1, 3),
+      blocks: [
+        { kind: 'reasoning' as const, text: 'final thinking' },
+        { kind: 'text' as const, text: 'final answer' },
+      ],
+    }
+    const h = makeHarness({
+      nodes: [
+        userInTurn(1, 'first prompt', 1),
+        assistant(2, 'first answer', 1, 1),
+        reasoningAssistant(4, 'extra analysis', 1, 2),
+        userInTurn(5, 'second prompt', 1),
+        final,
+      ],
+      turnEnds: new Map([[1, 7]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    act(() => { h.setFoldedReplies('final') })
+    expect(view.getByText('first answer').closest('[hidden]')).toBeNull()
+    expect(view.getByText('second prompt').closest('[hidden]')).toBeNull()
+    expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
+  })
+
+  it('refreshes the interleaved answer projection when reply content changes at the same step', () => {
+    const base = chatSnapshotFixture({
+      nodes: [
+        userInTurn(1, 'first prompt', 1),
+        reasoningAssistant(2, 'first thinking', 1, 1),
+        userInTurn(3, 'second prompt', 1),
+        assistant(4, 'final answer', 1, 2),
+      ],
+      turnEnds: new Map([[1, 6]]),
+    })
+    const builder = new ChatSnapshotBuilder()
+    const snapshot = builder.replace({ nodes: [...base.nodes.values()], timeline: base.timeline })
+    const firstStep = [...snapshot.nodes.values()]
+      .find(node => node.kind === 'assistant-step' && node.data.step === 1)
+    if (firstStep?.kind !== 'assistant-step') throw new Error('step 1 assistant is unavailable')
+    const source = snapshot.nodes.processSource(firstStep.key)
+    expect(source.getSnapshot()?.interleavedAnswerSteps).toEqual([2])
+    builder.apply({
+      upserts: [{
+        ...firstStep,
+        data: {
+          ...firstStep.data,
+          blocks: [{ kind: 'reasoning', text: 'first thinking' }, { kind: 'text', text: 'first answer' }],
+        },
+      }],
+      timeline: snapshot.timeline,
+    })
+    builder.publish()
+    expect(source.getSnapshot()?.interleavedAnswerSteps).toEqual([1, 2])
+  })
+
   it('folds Think and Tool rows around visible replies without unmounting them', () => {
     const first = {
       ...assistant(2, 'earlier reply', 1, 1),

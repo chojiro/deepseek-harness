@@ -56,8 +56,8 @@ function interleavedAnswerSteps(
     }
     if (isAtOrOutside(node, 'turn')) continue
     if (node.kind === 'assistant-step') {
-      candidate = !node.data.blocks.some(block => block.kind === 'tool-call')
-        && hasAssistantReplyContent(node.data.blocks) ? node.data.step : undefined
+      if (node.data.blocks.some(block => block.kind === 'tool-call')) candidate = undefined
+      else if (hasAssistantReplyContent(node.data.blocks)) candidate = node.data.step
     } else if (node.kind === 'tool-call' || node.kind === 'model-retry') {
       candidate = undefined
     }

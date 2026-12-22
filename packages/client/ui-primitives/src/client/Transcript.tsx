@@ -195,24 +195,25 @@ export function partitionTranscriptTurn(
     }
     const processBlocks = message.blocks.filter(block => block.kind !== 'text')
     const textBlocks = message.blocks.filter(block => block.kind === 'text')
+    const hasText = textBlocks.some(block => block.text.trim() !== '')
     const showText = () => {
       flushProcess()
       const visibleMessage = { ...message, blocks: textBlocks }
       visible.push(visibleMessage)
       entries.push({ kind: 'message', message: visibleMessage })
     }
-    if (message.id === answerId) {
+    if (message.id === answerId && hasText) {
       if (processBlocks.length > 0) pendingProcess.push({ ...message, id: `${message.id}:inline`, blocks: processBlocks })
       showText()
       answer.push(message)
       continue
     }
-    if (foldedReplies === 'all' && textBlocks.length > 0) {
+    if (foldedReplies === 'all' && hasText) {
       if (processBlocks.length > 0) pendingProcess.push({ ...message, blocks: processBlocks })
       showText()
       continue
     }
-    if (foldedReplies === 'final' && retained.has(message.id)) {
+    if (foldedReplies === 'final' && retained.has(message.id) && hasText) {
       if (processBlocks.length > 0) pendingProcess.push({ ...message, id: `${message.id}:inline`, blocks: processBlocks })
       showText()
       answer.push(message)

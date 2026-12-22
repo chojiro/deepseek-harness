@@ -11,6 +11,7 @@ import type {
   ChatTurnNavigationIndex, ChatTurnProcessPresentation, TurnNavigationItem,
 } from '../contract/snapshot.ts'
 import { isAtOrOutside } from '../contract/group-tree.ts'
+import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import { locationCoordinates } from './common.ts'
 import { sessionRecallLabels, skillInvocationName } from './event-projection.ts'
 import { GroupTreeSegments } from './group-tree-segments.ts'
@@ -419,6 +420,16 @@ function locationTurnStatus(location: ConversationLocation): string | undefined 
   return location.kind === 'turn' || location.kind === 'step' ? location.turn.status : undefined
 }
 
+function assistantProcessFacts(node: ChatNode<'assistant-step'>): string {
+  const blocks = node.data.blocks
+  return [
+    node.data.step,
+    hasAssistantReplyContent(blocks),
+    blocks.some(block => block.kind === 'tool-call'),
+    blocks.some(block => block.kind === 'reasoning' && block.text.trim() !== ''),
+  ].join(':')
+}
+
 function processPresentationInputChanged(
   previous: ChatNode | undefined,
   next: ChatNode,
@@ -431,7 +442,7 @@ function processPresentationInputChanged(
   }
   return previous.kind === 'assistant-step'
     && next.kind === 'assistant-step'
-    && previous.data.step !== next.data.step
+    && assistantProcessFacts(previous) !== assistantProcessFacts(next)
 }
 
 interface TurnProcessPresentation {
