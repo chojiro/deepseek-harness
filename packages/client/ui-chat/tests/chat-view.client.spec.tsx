@@ -2957,6 +2957,76 @@ describe('ChatView', () => {
     expect(notice.getAttribute('hidden')).toBeNull()
   })
 
+  it('folds an interleaved user turn while preserving the answer to every section', () => {
+    const first = {
+      ...assistant(2, 'first answer', 1, 1),
+      blocks: [
+        { kind: 'reasoning' as const, text: 'first thinking' },
+        { kind: 'text' as const, text: 'first answer' },
+      ],
+    }
+    const final = {
+      ...assistant(5, 'final answer', 1, 2),
+      blocks: [
+        { kind: 'reasoning' as const, text: 'final thinking' },
+        { kind: 'text' as const, text: 'final answer' },
+      ],
+    }
+    const h = makeHarness({
+      nodes: [
+        userInTurn(1, 'first prompt', 1),
+        first,
+        userInTurn(3, 'second prompt', 1),
+        final,
+      ],
+      turnEnds: new Map([[1, 6]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    const visible = (text: string) => view.getByText(text).closest('[hidden]') === null
+    const toggle = turnProcessControl(view.container)
+
+    act(() => { h.setFoldedReplies('final') })
+    expect(toggle?.disabled).toBe(false)
+    expect(visible('first prompt')).toBe(true)
+    expect(visible('first answer')).toBe(true)
+    expect(visible('second prompt')).toBe(true)
+    expect(visible('final answer')).toBe(true)
+    expect(visible('first thinking')).toBe(false)
+    expect(visible('final thinking')).toBe(false)
+
+    fireEvent.click(toggle!)
+    expect(visible('first thinking')).toBe(true)
+    expect(visible('final thinking')).toBe(true)
+  })
+
+  it('folds an interleaved user turn even when a section has no assistant answer', () => {
+    const final = {
+      ...assistant(5, 'final answer', 1, 2),
+      blocks: [
+        { kind: 'reasoning' as const, text: 'final thinking' },
+        { kind: 'text' as const, text: 'final answer' },
+      ],
+    }
+    const h = makeHarness({
+      nodes: [
+        userInTurn(1, 'first prompt', 1),
+        assistant(2, 'first answer', 1, 1),
+        userInTurn(3, 'second prompt', 1),
+        userInTurn(4, 'third prompt', 1),
+        final,
+      ],
+      turnEnds: new Map([[1, 6]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    act(() => { h.setFoldedReplies('final') })
+    expect(turnProcessControl(view.container)?.disabled).toBe(false)
+    expect(view.getByText('first answer').closest('[hidden]')).toBeNull()
+    expect(view.getByText('second prompt').closest('[hidden]')).toBeNull()
+    expect(view.getByText('third prompt').closest('[hidden]')).toBeNull()
+    expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
+    expect(view.getByText('final thinking').closest('[hidden]')).not.toBeNull()
+  })
+
   it('folds Think and Tool rows around visible replies without unmounting them', () => {
     const first = {
       ...assistant(2, 'earlier reply', 1, 1),

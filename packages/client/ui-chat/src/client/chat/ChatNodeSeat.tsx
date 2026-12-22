@@ -63,7 +63,10 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     && turnProcessOpen(state, processSpec, bottom === true && deferCollapse))
   const liveProcess = processPresentation !== undefined && !processPresentation.turnClosed
   const interleavedInput = processPresentation?.hasInterleavedInput === true
-  const alwaysOpen = liveProcess || interleavedInput || turnProcessAlwaysOpen(routedNode)
+  const interleavedUserInput = processPresentation?.hasInterleavedUserInput === true
+  const interleavedBlocked = interleavedInput && !interleavedUserInput
+  const interleavedAnswers = processPresentation?.interleavedAnswerSteps ?? []
+  const alwaysOpen = liveProcess || interleavedBlocked || turnProcessAlwaysOpen(routedNode)
   const processOpen = alwaysOpen || storedOpen
   const setOpen = useCallback((open: boolean) => {
     if (processSpec !== undefined && !alwaysOpen) {
@@ -83,9 +86,17 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     && routedNode?.kind === 'assistant-step'
     && groupPart !== 'reasoning'
     && hasAssistantReplyContent(routedNode.data.blocks)
+  // An interleaved reply is still an answer to its own user input; only fold
+  // the processing/commentary around it.
+  const sectionAnswer = !keepReplies
+    && interleavedUserInput
+    && routedNode?.kind === 'assistant-step'
+    && groupPart !== 'reasoning'
+    && interleavedAnswers.includes(routedNode.data.step)
   const processMember = routedNode !== undefined
     && processWindowReady
     && !replyRow
+    && !sectionAnswer
     && !isAtOrOutside(routedNode, 'turn')
     && routedNode.anchorSeq >= processSpec.processStartSeq
     && (liveProcess || processSpec.answerAnchorSeq === null || routedNode.anchorSeq < processSpec.answerAnchorSeq
@@ -96,21 +107,22 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     && groupPart !== 'reasoning'
     && routedNode.kind === 'assistant-step'
     && routedNode.data.step === processSpec.answerStep
-  const ownsDisclosure = routedNode?.kind === 'turn-process' || processAnswer || replyRow
+  const ownsDisclosure = routedNode?.kind === 'turn-process' || processAnswer || sectionAnswer || replyRow
   const foldable = processWindowReady
     && (liveProcess || processMember || ownsDisclosure)
   const turnProcess = useMemo(() => processSpec === undefined
     ? undefined
     : {
       spec: processSpec,
+      interleavedAnswerSteps: interleavedAnswers,
       foldable,
-      hasContent: !interleavedInput && (processSpec.inlineReasoning || (keepReplies
+      hasContent: !interleavedBlocked && (processSpec.inlineReasoning || (keepReplies
         ? processPresentation?.hasNonReplyProcess === true
         : processPresentation?.hasExternalProcess === true)),
       open: processOpen,
       setOpen,
     }, [
-    foldable, interleavedInput, keepReplies, processOpen, processSpec,
+    foldable, interleavedBlocked, keepReplies, processOpen, processSpec, processPresentation?.interleavedAnswerSteps,
     processPresentation?.hasExternalProcess, processPresentation?.hasNonReplyProcess, setOpen,
   ])
   const controllerInactive = routedNode?.kind === 'turn-process'

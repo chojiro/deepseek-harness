@@ -3,7 +3,9 @@ import type { ChatNode } from '../contract/chat-nodes.ts'
 import type {
   ChatLocationNodeIndex, ChatNodeStore, ChatTurnProcessPresentation,
 } from '../contract/snapshot.ts'
+import type { TurnProcessSpec } from '../contract/turn-process.ts'
 import { isAtOrOutside } from '../contract/group-tree.ts'
+import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 
 function nodeTurn(node: ChatNode | undefined): number | undefined {
   const location = node?.location
@@ -21,7 +23,46 @@ function samePresentation(
     && left.turnClosed === right.turnClosed
     && left.hasExternalProcess === right.hasExternalProcess
     && left.hasNonReplyProcess === right.hasNonReplyProcess
-    && left.hasInterleavedInput === right.hasInterleavedInput)
+    && left.hasInterleavedInput === right.hasInterleavedInput
+    && left.hasInterleavedUserInput === right.hasInterleavedUserInput
+    && sameNumbers(left.interleavedAnswerSteps, right.interleavedAnswerSteps))
+}
+
+function sameNumbers(left: readonly number[], right: readonly number[]): boolean {
+  return left === right || (left.length === right.length && left.every((value, index) => value === right[index]))
+}
+
+/**
+ * Keep the reply that closes each interleaved section. A section that never
+ * produced an answer still folds its process; no reply is invented or retained.
+ */
+function interleavedAnswerSteps(
+  keys: readonly string[],
+  nodes: ChatNodeStore,
+  spec: TurnProcessSpec,
+): readonly number[] {
+  const answers: number[] = []
+  let candidate: number | undefined
+  let inputs = 0
+  for (const key of keys) {
+    const node = nodes.get(key) as ChatNode | undefined
+    if (node === undefined || !isVisibleChatNode(node)) continue
+    if (node.kind === 'user' && isAtOrOutside(node, 'input')) {
+      inputs += 1
+      if (inputs > 1 && candidate !== undefined) answers.push(candidate)
+      candidate = undefined
+      continue
+    }
+    if (isAtOrOutside(node, 'turn')) continue
+    if (node.kind === 'assistant-step') {
+      candidate = !node.data.blocks.some(block => block.kind === 'tool-call')
+        && hasAssistantReplyContent(node.data.blocks) ? node.data.step : undefined
+    } else if (node.kind === 'tool-call' || node.kind === 'model-retry') {
+      candidate = undefined
+    }
+  }
+  if (candidate !== undefined && candidate === spec.answerStep) answers.push(candidate)
+  return [...new Set(answers)]
 }
 
 function derivePresentation(
@@ -50,12 +91,14 @@ function derivePresentation(
   let hasExternalProcess = false
   let hasNonReplyProcess = false
   let hasInterleavedInput = false
+  let hasInterleavedUserInput = false
   for (const key of keys) {
     const node = nodes.get(key) as ChatNode | undefined
     if (node === undefined || !isVisibleChatNode(node) || node.kind === 'turn-process') continue
     if (isAtOrOutside(node, 'input')
       && (openingHumanAnchor === undefined || node.anchorSeq > openingHumanAnchor)) {
       hasInterleavedInput = true
+      if (node.kind === 'user') hasInterleavedUserInput = true
     }
     if (isAtOrOutside(node, 'turn')
       || node.anchorSeq < spec.processStartSeq
@@ -69,6 +112,7 @@ function derivePresentation(
       }
     }
   }
+  const answers = hasInterleavedUserInput ? interleavedAnswerSteps(keys, nodes, spec) : []
   return {
     turn,
     spec,
@@ -77,6 +121,8 @@ function derivePresentation(
     hasExternalProcess,
     hasNonReplyProcess,
     hasInterleavedInput,
+    hasInterleavedUserInput,
+    interleavedAnswerSteps: answers,
   }
 }
 
