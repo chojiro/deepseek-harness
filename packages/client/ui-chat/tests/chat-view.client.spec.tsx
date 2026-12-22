@@ -3027,6 +3027,23 @@ describe('ChatView', () => {
     expect(view.getByText('final thinking').closest('[hidden]')).not.toBeNull()
   })
 
+  it('does not offer a completed control when section answers leave no process to fold', () => {
+    const h = makeHarness({
+      nodes: [
+        userInTurn(1, 'first prompt', 1),
+        assistant(2, 'first answer', 1, 1),
+        userInTurn(3, 'second prompt', 1),
+        assistant(4, 'final answer', 1, 2),
+      ],
+      turnEnds: new Map([[1, 5]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    act(() => { h.setFoldedReplies('final') })
+    expect(turnProcessControl(view.container)?.disabled).toBe(true)
+    expect(view.getByText('first answer').closest('[hidden]')).toBeNull()
+    expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
+  })
+
   it('folds Think and Tool rows around visible replies without unmounting them', () => {
     const first = {
       ...assistant(2, 'earlier reply', 1, 1),

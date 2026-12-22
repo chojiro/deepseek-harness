@@ -86,6 +86,41 @@ describe('shared transcript presentation', () => {
     expect(allReplies.process.map(message => message.id)).toEqual(['a1', 'a2:inline'])
   })
 
+  it('keeps every interleaved section answer and puts its process after the user message', () => {
+    const firstAnswer: TranscriptMessage = {
+      id: 'a1', role: 'assistant',
+      blocks: [
+        { kind: 'reasoning', text: 'first analysis', summary: true },
+        { kind: 'text', text: 'first answer' },
+      ],
+    }
+    const secondUser: TranscriptMessage = {
+      id: 'u2', role: 'user', blocks: [{ kind: 'text', text: 'follow up' }],
+    }
+    const laterWork: TranscriptMessage = {
+      id: 'a2', role: 'assistant', blocks: [{ kind: 'reasoning', text: 'second analysis', summary: true }],
+    }
+    const last: TranscriptMessage = { ...final, id: 'a3' }
+    const messages = [user, firstAnswer, secondUser, laterWork, last]
+    const parts = partitionTranscriptTurn(messages, 'a3', 'completed', 'final')
+    expect(parts.visible.map(message => message.id)).toEqual(['u1', 'a1', 'u2', 'a3'])
+    expect(parts.visible[1]?.blocks.map(block => block.kind)).toEqual(['text'])
+    expect(parts.process.map(message => message.id)).toEqual(['a1:inline', 'a2', 'a3:inline'])
+    expect(parts.answer.map(message => message.id)).toEqual(['a1', 'a3'])
+
+    const { container } = render(<TranscriptTurnView
+      messages={messages}
+      answerId="a3"
+      status="completed"
+      foldedReplies="final"
+      labels={labels}
+      processLabel="Worked for 2s"
+    />)
+    const order = [...container.querySelector('[data-transcript-turn-status]')!.children].map(node =>
+      node.hasAttribute('data-transcript-process') ? 'process' : node.getAttribute('data-transcript-message'))
+    expect(order).toEqual(['u1', 'process', 'a1', 'u2', 'process', 'a3'])
+  })
+
   it('does not auto-fold an open or failed turn', () => {
     expect(partitionTranscriptTurn([user, intermediate, final], 'a2', 'open', 'final').process).toEqual([])
     expect(partitionTranscriptTurn([user, intermediate, final], 'a2', 'failed', 'final').process).toEqual([])

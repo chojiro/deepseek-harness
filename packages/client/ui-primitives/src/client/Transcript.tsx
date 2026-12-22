@@ -121,11 +121,36 @@ export function TranscriptMessageView({ message, labels }: {
   )
 }
 
+/** One visible message or a contiguous folded process segment. */
+export type TranscriptTurnEntry =
+  | { readonly kind: 'message'; readonly message: TranscriptMessage }
+  | { readonly kind: 'process'; readonly messages: readonly TranscriptMessage[] }
+
 /** The visible answer and the process items that a completed-turn fold contains. */
 export interface TranscriptTurnPartition {
   readonly process: readonly TranscriptMessage[]
   readonly visible: readonly TranscriptMessage[]
   readonly answer: readonly TranscriptMessage[]
+  readonly entries: readonly TranscriptTurnEntry[]
+}
+
+/** The last visible answer before each later user input, without inventing one for an unanswered section. */
+function retainedAnswerIds(messages: readonly TranscriptMessage[]): Set<string> {
+  const answers = new Set<string>()
+  let candidate: string | undefined
+  for (const message of messages) {
+    if (message.role === 'user') {
+      if (candidate !== undefined) answers.add(candidate)
+      candidate = undefined
+      continue
+    }
+    if (message.blocks.some(block => block.kind === 'tool-call' || block.kind === 'tool-result')) {
+      candidate = undefined
+      continue
+    }
+    if (message.blocks.some(block => block.kind === 'text' && block.text.trim() !== '')) candidate = message.id
+  }
+  return answers
 }
 
 /**
@@ -142,32 +167,65 @@ export function partitionTranscriptTurn(
   foldedReplies: 'all' | 'final',
 ): TranscriptTurnPartition {
   const foldable = status === 'completed' && answerId != null
-  if (!foldable) return { process: [], visible: messages, answer: [] }
+  if (!foldable) {
+    return {
+      process: [], visible: messages, answer: [],
+      entries: messages.map(message => ({ kind: 'message' as const, message })),
+    }
+  }
   const process: TranscriptMessage[] = []
   const visible: TranscriptMessage[] = []
   const answer: TranscriptMessage[] = []
+  const entries: TranscriptTurnEntry[] = []
+  const pendingProcess: TranscriptMessage[] = []
+  const retained = foldedReplies === 'final' ? retainedAnswerIds(messages) : new Set<string>()
+  retained.add(answerId)
+  const flushProcess = () => {
+    if (pendingProcess.length === 0) return
+    process.push(...pendingProcess)
+    entries.push({ kind: 'process', messages: pendingProcess.slice() })
+    pendingProcess.length = 0
+  }
   for (const message of messages) {
-    if (message.role === 'user') { visible.push(message); continue }
-    const processBlocks = message.blocks.filter(block => block.kind !== 'text')
-    const textBlocks = message.blocks.filter(block => block.kind === 'text')
-    if (message.id === answerId) {
-      visible.push({ ...message, blocks: textBlocks })
-      answer.push(message)
-      if (processBlocks.length > 0) process.push({ ...message, id: `${message.id}:inline`, blocks: processBlocks })
+    if (message.role === 'user') {
+      flushProcess()
+      visible.push(message)
+      entries.push({ kind: 'message', message })
       continue
     }
-    if (foldedReplies === 'all') {
-      if (textBlocks.length > 0) visible.push({ ...message, blocks: textBlocks })
-      if (processBlocks.length > 0) process.push({ ...message, blocks: processBlocks })
-    } else {
-      process.push(message)
+    const processBlocks = message.blocks.filter(block => block.kind !== 'text')
+    const textBlocks = message.blocks.filter(block => block.kind === 'text')
+    const showText = () => {
+      flushProcess()
+      const visibleMessage = { ...message, blocks: textBlocks }
+      visible.push(visibleMessage)
+      entries.push({ kind: 'message', message: visibleMessage })
     }
+    if (message.id === answerId) {
+      if (processBlocks.length > 0) pendingProcess.push({ ...message, id: `${message.id}:inline`, blocks: processBlocks })
+      showText()
+      answer.push(message)
+      continue
+    }
+    if (foldedReplies === 'all' && textBlocks.length > 0) {
+      if (processBlocks.length > 0) pendingProcess.push({ ...message, blocks: processBlocks })
+      showText()
+      continue
+    }
+    if (foldedReplies === 'final' && retained.has(message.id)) {
+      if (processBlocks.length > 0) pendingProcess.push({ ...message, id: `${message.id}:inline`, blocks: processBlocks })
+      showText()
+      answer.push(message)
+      continue
+    }
+    pendingProcess.push(message)
   }
-  return { process, visible, answer }
+  flushProcess()
+  return { process, visible, answer, entries }
 }
 
 /**
- * Render a turn with one collapsed process disclosure and only its answer
+ * Render a turn with collapsed process disclosures and only its answers
  * outside it. Liveness/stop failures keep their process content expanded.
  */
 export function TranscriptTurnView({ messages, answerId, status, foldedReplies, labels, processLabel = 'Process' }: {
@@ -179,20 +237,19 @@ export function TranscriptTurnView({ messages, answerId, status, foldedReplies, 
   processLabel?: string
 }) {
   const parts = partitionTranscriptTurn(messages, answerId, status, foldedReplies)
-  const foldable = parts.process.length > 0
   return (
     <div className={css.turn} data-transcript-turn-status={status}>
-      {foldable && (
-        <div className={css.process} data-transcript-process>
-          <Disclosure label={`${processLabel} (${parts.process.length})`}>
-            <div className={css.processBody}>
-              {parts.process.map(message => <TranscriptMessageView key={message.id} message={message} labels={labels} />)}
-            </div>
-          </Disclosure>
-        </div>
-      )}
-      {parts.visible.map(message => <TranscriptMessageView key={message.id} message={message} labels={labels} />)}
-      {!foldable && messages.length === 0 && null}
+      {parts.entries.map(entry => entry.kind === 'process'
+        ? (
+          <div key={`process:${entry.messages[0]?.id ?? ''}`} className={css.process} data-transcript-process>
+            <Disclosure label={`${processLabel} (${entry.messages.length})`}>
+              <div className={css.processBody}>
+                {entry.messages.map(message => <TranscriptMessageView key={message.id} message={message} labels={labels} />)}
+              </div>
+            </Disclosure>
+          </div>
+        )
+        : <TranscriptMessageView key={entry.message.id} message={entry.message} labels={labels} />)}
     </div>
   )
 }

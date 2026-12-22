@@ -118,12 +118,12 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       foldable,
       hasContent: !interleavedBlocked && (processSpec.inlineReasoning || (keepReplies
         ? processPresentation?.hasNonReplyProcess === true
-        : processPresentation?.hasExternalProcess === true)),
+        : processPresentation?.hasFoldableProcess === true)),
       open: processOpen,
       setOpen,
     }, [
     foldable, interleavedBlocked, keepReplies, processOpen, processSpec, processPresentation?.interleavedAnswerSteps,
-    processPresentation?.hasExternalProcess, processPresentation?.hasNonReplyProcess, setOpen,
+    processPresentation?.hasFoldableProcess, processPresentation?.hasNonReplyProcess, setOpen,
   ])
   const controllerInactive = routedNode?.kind === 'turn-process'
     && foldCompleted && !foldable

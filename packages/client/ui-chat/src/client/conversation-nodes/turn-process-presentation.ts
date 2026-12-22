@@ -23,6 +23,7 @@ function samePresentation(
     && left.turnClosed === right.turnClosed
     && left.hasExternalProcess === right.hasExternalProcess
     && left.hasNonReplyProcess === right.hasNonReplyProcess
+    && left.hasFoldableProcess === right.hasFoldableProcess
     && left.hasInterleavedInput === right.hasInterleavedInput
     && left.hasInterleavedUserInput === right.hasInterleavedUserInput
     && sameNumbers(left.interleavedAnswerSteps, right.interleavedAnswerSteps))
@@ -113,6 +114,20 @@ function derivePresentation(
     }
   }
   const answers = hasInterleavedUserInput ? interleavedAnswerSteps(keys, nodes, spec) : []
+  let hasFoldableProcess = false
+  for (const key of keys) {
+    const node = nodes.get(key) as ChatNode | undefined
+    if (node === undefined || !isVisibleChatNode(node) || node.kind === 'turn-process'
+      || isAtOrOutside(node, 'turn')
+      || node.anchorSeq < spec.processStartSeq
+      || (spec.answerAnchorSeq !== null && node.anchorSeq >= spec.answerAnchorSeq)
+      || (node.kind === 'assistant-step' && spec.answerStep !== null && node.data.step === spec.answerStep)) continue
+    if (node.kind === 'assistant-step' && answers.includes(node.data.step)) {
+      if (node.data.blocks.some(block => block.kind === 'reasoning' && block.text.trim() !== '')) hasFoldableProcess = true
+    } else {
+      hasFoldableProcess = true
+    }
+  }
   return {
     turn,
     spec,
@@ -120,6 +135,7 @@ function derivePresentation(
     turnClosed: location.turn.status === 'closed',
     hasExternalProcess,
     hasNonReplyProcess,
+    hasFoldableProcess,
     hasInterleavedInput,
     hasInterleavedUserInput,
     interleavedAnswerSteps: answers,

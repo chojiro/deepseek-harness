@@ -92,6 +92,8 @@ export interface ChatTurnProcessPresentation {
   readonly hasExternalProcess: boolean
   /** Like `hasExternalProcess`, but a reply from another Step counts only through its reasoning. */
   readonly hasNonReplyProcess: boolean
+  /** External process that remains hidden when section replies stay visible. */
+  readonly hasFoldableProcess: boolean
   /** A visible input interleaves the Turn's process output. */
   readonly hasInterleavedInput: boolean
   /** Whether an ordinary user message (not steering) interleaves the Turn; only these may fold by section. */
