@@ -539,10 +539,10 @@ describe('workspace browser rows', () => {
     const view = render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
     expect(view.container.querySelector('[data-state="error"]')).not.toBeNull()
     expect(view.container.querySelector('[data-state="done"]')).toBeNull()
-    expect(screen.getByRole('treeitem').getAttribute('aria-description')).toBe('运行出错')
+    expect(screen.getByRole('treeitem').getAttribute('aria-description')).toBe('DSH, 运行出错')
     view.rerender(<SessionNodeItem node={{ ...node, completed: false }} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
     expect(view.container.querySelector('[data-state]')).toBeNull()
-    expect(screen.getByRole('treeitem').getAttribute('aria-description')).toBeNull()
+    expect(screen.getByRole('treeitem').getAttribute('aria-description')).toBe('DSH')
   })
 
   it.each(['approval', 'plan-review', 'question'] as const)(
@@ -568,7 +568,7 @@ describe('workspace browser rows', () => {
       const row = screen.getByRole('treeitem')
       expect(screen.getByRole('treeitem', { name: 'Delegating' })).toBe(row)
       expect(row.querySelector('[data-state="ongoing"]')).not.toBeNull()
-      expect(row.getAttribute('aria-description')).toBe('2 个子智能体运行中')
+      expect(row.getAttribute('aria-description')).toBe('DSH, 2 个子智能体运行中')
 
       fireEvent.pointerEnter(row.parentElement as HTMLElement)
       act(() => { vi.advanceTimersByTime(800) })
@@ -589,7 +589,7 @@ describe('workspace browser rows', () => {
       const row = screen.getByRole('treeitem')
       expect(screen.getByRole('treeitem', { name: 'Delegating' })).toBe(row)
       expect(row.querySelectorAll('[data-state="ongoing"]')).toHaveLength(1)
-      expect(row.getAttribute('aria-description')).toBe('进行中, 1 个子智能体运行中')
+      expect(row.getAttribute('aria-description')).toBe('DSH, 进行中, 1 个子智能体运行中')
 
       fireEvent.pointerEnter(row.parentElement as HTMLElement)
       act(() => { vi.advanceTimersByTime(800) })
@@ -609,7 +609,7 @@ describe('workspace browser rows', () => {
     const row = screen.getByRole('treeitem')
     expect(row.querySelector('[data-state="warning"]')).not.toBeNull()
     expect(row.querySelector('[data-state="ongoing"]')).toBeNull()
-    expect(row.getAttribute('aria-description')).toBe('等待回答, 1 个子智能体运行中')
+    expect(row.getAttribute('aria-description')).toBe('DSH, 等待回答, 1 个子智能体运行中')
   })
 
   it('shows the green unread dot on an unread search result row', () => {
@@ -1138,7 +1138,7 @@ describe('workspace browser rows', () => {
       const title = screen.getByText('Needs input').parentElement as HTMLElement
       expect(row.querySelector('[data-state="warning"]')).toBeTruthy()
       expect(row.querySelector('[data-state="ongoing"]')).toBeNull()
-      expect(row.getAttribute('aria-description')).toBe(label)
+      expect(row.getAttribute('aria-description')).toBe(`DSH, ${label}`)
       expect(title.nextElementSibling?.textContent).toBe(compactLabel)
       expect(rowCss.timestamp).toBeTypeOf('string')
       expect(title.nextElementSibling?.firstElementChild?.classList.contains(rowCss.timestamp!)).toBe(false)
@@ -1202,7 +1202,7 @@ describe('workspace browser rows', () => {
       }
       render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
       const row = screen.getByRole('treeitem')
-      expect(row.getAttribute('aria-description')).toBe('未读')
+      expect(row.getAttribute('aria-description')).toBe('DSH, 未读')
       fireEvent.pointerEnter(row.parentElement as HTMLElement)
       act(() => { vi.advanceTimersByTime(800) })
       expect(screen.getAllByText('未读')).toHaveLength(1)
@@ -1327,7 +1327,7 @@ describe('workspace browser rows', () => {
     // the pin marker stays off an archived row.
     expect(screen.queryByRole('img', { name: '已归档' })).toBeNull()
     expect(screen.queryByRole('img', { name: '已置顶' })).toBeNull()
-    expect(row.getAttribute('aria-description')).toBe('已归档对话暂时无法查看，请取消归档后查看')
+    expect(row.getAttribute('aria-description')).toBe('DSH, 已归档对话暂时无法查看，请取消归档后查看')
   })
 
   it('double-clicking the title asks for the rename dialog with the current title, but not on a blank row', () => {

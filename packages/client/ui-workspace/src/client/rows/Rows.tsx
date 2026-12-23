@@ -578,6 +578,10 @@ export function SessionNodeItem({
   const statusDescription = !row.archived && !row.blank && showStatus
     ? describeStatuses(statuses)
     : undefined
+  const sourceDescription = t('source.dsh')
+  const rowDescription = row.archived
+    ? `${sourceDescription}, ${t('toast.archivedNotOpenable')}`
+    : statusDescription === undefined ? sourceDescription : `${sourceDescription}, ${statusDescription}`
   // Archived rows hold their in-place grayed slot, so manual reorder cannot
   // move them. Pinned rows drag within the pinned block: the browser gates
   // their drop targets to fellow pinned rows.
@@ -717,9 +721,7 @@ export function SessionNodeItem({
       }}
       itemAttributes={{
         ...getTriggerProps(row.blank ? undefined : { kind: 'session', value: { sessionId: node.id, displayTitle: row.title } }, undefined, menuOpener),
-        ...(row.archived
-          ? { 'aria-description': t('toast.archivedNotOpenable') }
-          : statusDescription === undefined ? {} : { 'aria-description': statusDescription }),
+        'aria-description': rowDescription,
       }}
     />
   )

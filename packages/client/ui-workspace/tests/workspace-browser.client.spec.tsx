@@ -1412,7 +1412,7 @@ describe('WorkspaceBrowser', () => {
     expect(open).not.toHaveBeenCalled()
     expect(notifyArchivedNotOpenable).toHaveBeenCalledOnce()
     expect(screen.getByText('gone').closest('[role="treeitem"]')?.getAttribute('aria-description'))
-      .toBe('已归档对话暂时无法查看，请取消归档后查看')
+      .toBe('DSH, 已归档对话暂时无法查看，请取消归档后查看')
   })
 
   it('does not open an archived search result or clear its query; it raises the not-openable notice instead', async () => {
