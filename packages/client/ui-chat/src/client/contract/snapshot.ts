@@ -89,15 +89,14 @@ export interface ChatTurnProcessPresentation {
   /** Whether the loaded window contains this Turn's `turn/start`; folding is decided per Turn on this fact. */
   readonly turnStarted: boolean
   readonly turnClosed: boolean
+  /** Process content outside the final answer, including interleaved inputs. */
   readonly hasExternalProcess: boolean
   /** Like `hasExternalProcess`, but a reply from another Step counts only through its reasoning. */
   readonly hasNonReplyProcess: boolean
-  /** External process that remains hidden when section replies stay visible. */
-  readonly hasFoldableProcess: boolean
-  /** A visible input interleaves the Turn's process output. */
+  /** A visible input interleaves the Turn's process output and folds with it. */
   readonly hasInterleavedInput: boolean
-  /** Answer steps to keep visible when an interleaved turn folds section by section. */
-  readonly interleavedAnswerSteps: readonly number[]
+  /** Anchor of the last opening input; later inputs are interleaved process content. */
+  readonly openingInputAnchor: number | null
 }
 
 /** Incremental Chat publication with immutable order and stable live keyed readers. */

@@ -293,8 +293,6 @@ export interface TurnProcessOwnerProps {
   /** Process content eligible to share one Turn-level disclosure. */
   readonly hasContent: boolean
   readonly spec: TurnProcessSpec
-  /** Earlier section answers that stay visible when an interleaved turn folds. */
-  readonly interleavedAnswerSteps: readonly number[]
   readonly foldable: boolean
   readonly open: boolean
   setOpen(open: boolean): void

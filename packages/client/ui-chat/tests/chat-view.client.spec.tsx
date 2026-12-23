@@ -1924,7 +1924,7 @@ describe('ChatView', () => {
     { mode: 'compact', hasProcess: false, hasSteering: true },
     { mode: 'standard', hasProcess: false, hasSteering: true },
     { mode: 'detailed', hasProcess: false, hasSteering: true },
-  ] as const)('keeps the loaded message anchored when paging exposes steering inside a closed Turn ($mode, process=$hasProcess, steer=$hasSteering)', async ({ mode, hasProcess, hasSteering }) => {
+  ] as const)('pages a closed Turn with steering inside its fold ($mode, process=$hasProcess, steer=$hasSteering)', async ({ mode, hasProcess, hasSteering }) => {
     const tool = (seq: number, id: string) => ({ ...toolResult(seq, id), turn: 1 })
     const initial = {
       nodes: [
@@ -1947,7 +1947,7 @@ describe('ChatView', () => {
     const scroller = view.container.querySelector('[data-chat-flow]')!.parentElement!
     const column = scroller.querySelector<HTMLElement>('[data-chat-flow]')!
     const answer = view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:assistant:6"]')!
-    const first = hasSteering ? view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:steering:5"]')! : answer
+    const first = answer
     const control = view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:turn-process:1"]')!
     // jsdom has no layout; positions follow the actual committed row order and hidden state.
     const visibleRows = () => [...column.children].filter((element): element is HTMLElement =>
@@ -1964,7 +1964,6 @@ describe('ChatView', () => {
       return new DOMRect(0, 40 + index * 40 - scroller.scrollTop, 500, index < 0 ? 0 : 40)
     })
     const top = first.getBoundingClientRect().top
-    if (hasSteering) expect(visibleRows().indexOf(first)).toBeLessThan(visibleRows().indexOf(control))
     expect(control.hasAttribute('data-chat-paging-anchor')).toBe(false)
     fireEvent.click(view.getByText('加载更早'))
 
@@ -1981,12 +1980,21 @@ describe('ChatView', () => {
 
     const steer = view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:steering:2"]')!
     const rows = visibleRows()
-    expect(rows.indexOf(control)).toBeLessThan(rows.indexOf(steer))
-    expect(rows.indexOf(steer)).toBeLessThan(rows.indexOf(answer))
-    expect(first.getBoundingClientRect().top).toBe(top)
-    expect(scroller.scrollTop).toBe(hasSteering ? 80 : 40)
+    const allRows = [...column.children].filter((element): element is HTMLElement =>
+      element instanceof HTMLElement && element.hasAttribute('data-chat-flow-key'))
+    expect(allRows.indexOf(control)).toBeLessThan(allRows.indexOf(steer))
+    expect(allRows.indexOf(steer)).toBeLessThan(allRows.indexOf(answer))
+    expect(rows.includes(steer)).toBe(false)
+    expect(steer.closest('[hidden]')).not.toBeNull()
+    expect(scroller.scrollTop).toBe(0)
     expect([...column.querySelectorAll('[data-chat-group-key]')].every(group => group.hasAttribute('hidden'))).toBe(true)
-    expect(h.chatScroll.read()?.anchorKey).toBe(first.dataset.chatAnchorKey)
+    if (hasSteering) {
+      expect(first.getBoundingClientRect().top).toBeLessThan(top)
+      expect(h.chatScroll.read()).toBeNull()
+    } else {
+      expect(first.getBoundingClientRect().top).toBe(top)
+      expect(h.chatScroll.read()?.anchorKey).toBe(first.dataset.chatAnchorKey)
+    }
     expect(first.isConnected).toBe(true)
     expect(view.container.querySelector('[data-chat-node-key="fixture:assistant:6"]')).toBe(answer)
   })
@@ -2957,7 +2965,7 @@ describe('ChatView', () => {
     expect(notice.getAttribute('hidden')).toBeNull()
   })
 
-  it('folds an interleaved user turn while preserving the answer to every section', () => {
+  it('folds interleaved user input into the completed process and restores it on opening', () => {
     const first = {
       ...assistant(2, 'first answer', 1, 1),
       blocks: [
@@ -2973,61 +2981,34 @@ describe('ChatView', () => {
       ],
     }
     const h = makeHarness({
-      nodes: [
-        userInTurn(1, 'first prompt', 1),
-        first,
-        userInTurn(3, 'second prompt', 1),
-        final,
-      ],
+      nodes: [userInTurn(1, 'first prompt', 1), first, userInTurn(3, 'second prompt', 1), final],
       turnEnds: new Map([[1, 6]]),
     })
     const view = render(<h.ChatView {...h.props} />)
     const visible = (text: string) => view.getByText(text).closest('[hidden]') === null
-    const toggle = turnProcessControl(view.container)
+    const toggle = turnProcessControl(view.container)!
 
     act(() => { h.setFoldedReplies('final') })
-    expect(toggle?.disabled).toBe(false)
+    expect(toggle.disabled).toBe(false)
     expect(visible('first prompt')).toBe(true)
-    expect(visible('first answer')).toBe(true)
-    expect(visible('second prompt')).toBe(true)
+    expect(visible('first answer')).toBe(false)
+    expect(visible('second prompt')).toBe(false)
     expect(visible('final answer')).toBe(true)
     expect(visible('first thinking')).toBe(false)
     expect(visible('final thinking')).toBe(false)
 
-    fireEvent.click(toggle!)
+    fireEvent.click(toggle)
+    expect(visible('first answer')).toBe(true)
+    expect(visible('second prompt')).toBe(true)
     expect(visible('first thinking')).toBe(true)
     expect(visible('final thinking')).toBe(true)
+    expect(view.getByText('first answer').compareDocumentPosition(view.getByText('second prompt'))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(view.getByText('second prompt').compareDocumentPosition(view.getByText('final answer'))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('folds an interleaved user turn even when a section has no assistant answer', () => {
-    const final = {
-      ...assistant(5, 'final answer', 1, 2),
-      blocks: [
-        { kind: 'reasoning' as const, text: 'final thinking' },
-        { kind: 'text' as const, text: 'final answer' },
-      ],
-    }
-    const h = makeHarness({
-      nodes: [
-        userInTurn(1, 'first prompt', 1),
-        assistant(2, 'first answer', 1, 1),
-        userInTurn(3, 'second prompt', 1),
-        userInTurn(4, 'third prompt', 1),
-        final,
-      ],
-      turnEnds: new Map([[1, 6]]),
-    })
-    const view = render(<h.ChatView {...h.props} />)
-    act(() => { h.setFoldedReplies('final') })
-    expect(turnProcessControl(view.container)?.disabled).toBe(false)
-    expect(view.getByText('first answer').closest('[hidden]')).toBeNull()
-    expect(view.getByText('second prompt').closest('[hidden]')).toBeNull()
-    expect(view.getByText('third prompt').closest('[hidden]')).toBeNull()
-    expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
-    expect(view.getByText('final thinking').closest('[hidden]')).not.toBeNull()
-  })
-
-  it('folds a completed turn after a mid-turn steering message', () => {
+  it('keeps a mid-turn steering message inside the completed process', () => {
     const h = makeHarness({
       nodes: [
         userInTurn(1, 'initial prompt', 1),
@@ -3039,14 +3020,23 @@ describe('ChatView', () => {
     })
     const view = render(<h.ChatView {...h.props} />)
     act(() => { h.setFoldedReplies('final') })
-    expect(turnProcessControl(view.container)?.disabled).toBe(false)
+    const toggle = turnProcessControl(view.container)!
+    expect(toggle.disabled).toBe(false)
     expect(view.getByText('initial prompt').closest('[hidden]')).toBeNull()
-    expect(view.getByText('use live memories').closest('[hidden]')).toBeNull()
     expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
     expect(view.getByText('working before steering').closest('[hidden]')).not.toBeNull()
+    expect(view.getByText('use live memories').closest('[hidden]')).not.toBeNull()
+
+    fireEvent.click(toggle)
+    expect(view.getByText('working before steering').closest('[hidden]')).toBeNull()
+    expect(view.getByText('use live memories').closest('[hidden]')).toBeNull()
+    expect(view.getByText('working before steering').compareDocumentPosition(view.getByText('use live memories'))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(view.getByText('use live memories').compareDocumentPosition(view.getByText('final answer'))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('does not offer a completed control when section answers leave no process to fold', () => {
+  it('offers a completed control when an interleaved input is the only work to fold', () => {
     const h = makeHarness({
       nodes: [
         userInTurn(1, 'first prompt', 1),
@@ -3058,45 +3048,23 @@ describe('ChatView', () => {
     })
     const view = render(<h.ChatView {...h.props} />)
     act(() => { h.setFoldedReplies('final') })
-    expect(turnProcessControl(view.container)?.disabled).toBe(true)
-    expect(view.getByText('first answer').closest('[hidden]')).toBeNull()
-    expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
-  })
-
-  it('keeps an earlier reply across a later reasoning-only step in its section', () => {
-    const final = {
-      ...assistant(6, 'final answer', 1, 3),
-      blocks: [
-        { kind: 'reasoning' as const, text: 'final thinking' },
-        { kind: 'text' as const, text: 'final answer' },
-      ],
-    }
-    const h = makeHarness({
-      nodes: [
-        userInTurn(1, 'first prompt', 1),
-        assistant(2, 'first answer', 1, 1),
-        reasoningAssistant(4, 'extra analysis', 1, 2),
-        userInTurn(5, 'second prompt', 1),
-        final,
-      ],
-      turnEnds: new Map([[1, 7]]),
-    })
-    const view = render(<h.ChatView {...h.props} />)
-    act(() => { h.setFoldedReplies('final') })
+    const toggle = turnProcessControl(view.container)!
+    expect(toggle.disabled).toBe(false)
+    expect(view.getByText('first answer').closest('[hidden]')).not.toBeNull()
+    expect(view.getByText('second prompt').closest('[hidden]')).not.toBeNull()
+    fireEvent.click(toggle)
     expect(view.getByText('first answer').closest('[hidden]')).toBeNull()
     expect(view.getByText('second prompt').closest('[hidden]')).toBeNull()
-    expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
   })
 
-  it('refreshes the interleaved answer projection when reply content changes at the same step', () => {
+  it('refreshes non-reply process state when reasoning appears at the same step', () => {
     const base = chatSnapshotFixture({
       nodes: [
         userInTurn(1, 'first prompt', 1),
-        reasoningAssistant(2, 'first thinking', 1, 1),
-        userInTurn(3, 'second prompt', 1),
+        assistant(2, 'first answer', 1, 1),
         assistant(4, 'final answer', 1, 2),
       ],
-      turnEnds: new Map([[1, 6]]),
+      turnEnds: new Map([[1, 5]]),
     })
     const builder = new ChatSnapshotBuilder()
     const snapshot = builder.replace({ nodes: [...base.nodes.values()], timeline: base.timeline })
@@ -3105,19 +3073,16 @@ describe('ChatView', () => {
       ChatNode<'assistant-step'> | undefined
     if (firstStep?.kind !== 'assistant-step') throw new Error('step 1 assistant is unavailable')
     const source = snapshot.nodes.processSource(firstStep.key)
-    expect(source.getSnapshot()?.interleavedAnswerSteps).toEqual([2])
+    expect(source.getSnapshot()?.hasNonReplyProcess).toBe(false)
     builder.apply({
       upserts: [{
         ...firstStep,
-        data: {
-          ...firstStep.data,
-          blocks: [{ kind: 'reasoning', text: 'first thinking' }, { kind: 'text', text: 'first answer' }],
-        },
+        data: { ...firstStep.data, blocks: [{ kind: 'reasoning', text: 'later reasoning' }, ...firstStep.data.blocks] },
       }],
       timeline: snapshot.timeline,
     })
     builder.publish()
-    expect(source.getSnapshot()?.interleavedAnswerSteps).toEqual([1, 2])
+    expect(source.getSnapshot()?.hasNonReplyProcess).toBe(true)
   })
 
   it('folds Think and Tool rows around visible replies without unmounting them', () => {
@@ -3326,9 +3291,7 @@ describe('ChatView', () => {
       )].filter(row => row.closest('[hidden]') === null)
       const foldedOrder = [
         view.getByText('first progress').closest('[data-chat-flow-kind]'),
-        view.getByText('first direction').closest('[data-chat-flow-kind]'),
         view.getByText('second progress').closest('[data-chat-flow-kind]'),
-        view.getByText('second direction').closest('[data-chat-flow-kind]'),
         view.getByText('final answer').closest('[data-chat-flow-kind]'),
       ]
       expect(visibleOrder()).toEqual(foldedOrder)

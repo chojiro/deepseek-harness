@@ -62,7 +62,6 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   const storedOpen = useStore(state => processSpec !== undefined
     && turnProcessOpen(state, processSpec, bottom === true && deferCollapse))
   const liveProcess = processPresentation !== undefined && !processPresentation.turnClosed
-  const interleavedAnswers = processPresentation?.interleavedAnswerSteps ?? []
   const alwaysOpen = liveProcess || turnProcessAlwaysOpen(routedNode)
   const processOpen = alwaysOpen || storedOpen
   const setOpen = useCallback((open: boolean) => {
@@ -78,22 +77,20 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     && foldCompleted
     && processPresentation.turn === processSpec.turn
     && (processPresentation.turnStarted || processPresentation.turnClosed)
+  const interleavedInput = routedNode !== undefined
+    && isAtOrOutside(routedNode, 'input')
+    && processPresentation?.hasInterleavedInput === true
+    && (processPresentation.openingInputAnchor === null
+      || routedNode.anchorSeq > processPresentation.openingInputAnchor)
   // With every reply kept, an Assistant reply stays outside whole-Turn folding; its reasoning remains process content.
   const replyRow = keepReplies
     && routedNode?.kind === 'assistant-step'
     && groupPart !== 'reasoning'
     && hasAssistantReplyContent(routedNode.data.blocks)
-  // An interleaved reply is still an answer to its own user input; only fold
-  // the processing/commentary around it.
-  const sectionAnswer = !keepReplies
-    && routedNode?.kind === 'assistant-step'
-    && groupPart !== 'reasoning'
-    && interleavedAnswers.includes(routedNode.data.step)
   const processMember = routedNode !== undefined
     && processWindowReady
     && !replyRow
-    && !sectionAnswer
-    && !isAtOrOutside(routedNode, 'turn')
+    && (interleavedInput || !isAtOrOutside(routedNode, 'turn'))
     && routedNode.anchorSeq >= processSpec.processStartSeq
     && (liveProcess || processSpec.answerAnchorSeq === null || routedNode.anchorSeq < processSpec.answerAnchorSeq
       || (groupPart === 'reasoning' && routedNode.kind === 'assistant-step' && routedNode.data.step === processSpec.answerStep))
@@ -103,23 +100,22 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     && groupPart !== 'reasoning'
     && routedNode.kind === 'assistant-step'
     && routedNode.data.step === processSpec.answerStep
-  const ownsDisclosure = routedNode?.kind === 'turn-process' || processAnswer || sectionAnswer || replyRow
+  const ownsDisclosure = routedNode?.kind === 'turn-process' || processAnswer || replyRow
   const foldable = processWindowReady
     && (liveProcess || processMember || ownsDisclosure)
   const turnProcess = useMemo(() => processSpec === undefined
     ? undefined
     : {
       spec: processSpec,
-      interleavedAnswerSteps: interleavedAnswers,
       foldable,
       hasContent: processSpec.inlineReasoning || (keepReplies
         ? processPresentation?.hasNonReplyProcess === true
-        : processPresentation?.hasFoldableProcess === true),
+        : processPresentation?.hasExternalProcess === true),
       open: processOpen,
       setOpen,
     }, [
-    foldable, keepReplies, processOpen, processSpec, processPresentation?.interleavedAnswerSteps,
-    processPresentation?.hasFoldableProcess, processPresentation?.hasNonReplyProcess, setOpen,
+    foldable, keepReplies, processOpen, processSpec, processPresentation?.hasExternalProcess,
+    processPresentation?.hasNonReplyProcess, setOpen,
   ])
   const controllerInactive = routedNode?.kind === 'turn-process'
     && foldCompleted && !foldable

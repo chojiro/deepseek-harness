@@ -3,9 +3,7 @@ import type { ChatNode } from '../contract/chat-nodes.ts'
 import type {
   ChatLocationNodeIndex, ChatNodeStore, ChatTurnProcessPresentation,
 } from '../contract/snapshot.ts'
-import type { TurnProcessSpec } from '../contract/turn-process.ts'
 import { isAtOrOutside } from '../contract/group-tree.ts'
-import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 
 function nodeTurn(node: ChatNode | undefined): number | undefined {
   const location = node?.location
@@ -23,46 +21,8 @@ function samePresentation(
     && left.turnClosed === right.turnClosed
     && left.hasExternalProcess === right.hasExternalProcess
     && left.hasNonReplyProcess === right.hasNonReplyProcess
-    && left.hasFoldableProcess === right.hasFoldableProcess
     && left.hasInterleavedInput === right.hasInterleavedInput
-    && sameNumbers(left.interleavedAnswerSteps, right.interleavedAnswerSteps))
-}
-
-function sameNumbers(left: readonly number[], right: readonly number[]): boolean {
-  return left === right || (left.length === right.length && left.every((value, index) => value === right[index]))
-}
-
-/**
- * Keep the reply that closes each interleaved section. A section that never
- * produced an answer still folds its process; no reply is invented or retained.
- */
-function interleavedAnswerSteps(
-  keys: readonly string[],
-  nodes: ChatNodeStore,
-  spec: TurnProcessSpec,
-): readonly number[] {
-  const answers: number[] = []
-  let candidate: number | undefined
-  let inputs = 0
-  for (const key of keys) {
-    const node = nodes.get(key) as ChatNode | undefined
-    if (node === undefined || !isVisibleChatNode(node)) continue
-    if (isAtOrOutside(node, 'input')) {
-      inputs += 1
-      if (inputs > 1 && candidate !== undefined) answers.push(candidate)
-      candidate = undefined
-      continue
-    }
-    if (isAtOrOutside(node, 'turn')) continue
-    if (node.kind === 'assistant-step') {
-      if (node.data.blocks.some(block => block.kind === 'tool-call')) candidate = undefined
-      else if (hasAssistantReplyContent(node.data.blocks)) candidate = node.data.step
-    } else if (node.kind === 'tool-call' || node.kind === 'model-retry') {
-      candidate = undefined
-    }
-  }
-  if (candidate !== undefined && candidate === spec.answerStep) answers.push(candidate)
-  return [...new Set(answers)]
+    && left.openingInputAnchor === right.openingInputAnchor)
 }
 
 function derivePresentation(
@@ -97,6 +57,9 @@ function derivePresentation(
     if (isAtOrOutside(node, 'input')
       && (openingHumanAnchor === undefined || node.anchorSeq > openingHumanAnchor)) {
       hasInterleavedInput = true
+      hasExternalProcess = true
+      hasNonReplyProcess = true
+      continue
     }
     if (isAtOrOutside(node, 'turn')
       || node.anchorSeq < spec.processStartSeq
@@ -110,21 +73,6 @@ function derivePresentation(
       }
     }
   }
-  const answers = hasInterleavedInput ? interleavedAnswerSteps(keys, nodes, spec) : []
-  let hasFoldableProcess = false
-  for (const key of keys) {
-    const node = nodes.get(key) as ChatNode | undefined
-    if (node === undefined || !isVisibleChatNode(node) || node.kind === 'turn-process'
-      || isAtOrOutside(node, 'turn')
-      || node.anchorSeq < spec.processStartSeq
-      || (spec.answerAnchorSeq !== null && node.anchorSeq >= spec.answerAnchorSeq)
-      || (node.kind === 'assistant-step' && spec.answerStep !== null && node.data.step === spec.answerStep)) continue
-    if (node.kind === 'assistant-step' && answers.includes(node.data.step)) {
-      if (node.data.blocks.some(block => block.kind === 'reasoning' && block.text.trim() !== '')) hasFoldableProcess = true
-    } else {
-      hasFoldableProcess = true
-    }
-  }
   return {
     turn,
     spec,
@@ -132,9 +80,8 @@ function derivePresentation(
     turnClosed: location.turn.status === 'closed',
     hasExternalProcess,
     hasNonReplyProcess,
-    hasFoldableProcess,
     hasInterleavedInput,
-    interleavedAnswerSteps: answers,
+    openingInputAnchor: openingHumanAnchor ?? null,
   }
 }
 
