@@ -156,6 +156,7 @@ export function SidebarRoot({
   const hasEntryActions = useEntryActions(registered => registered)
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'sidebar.left.toggle'))
   const newShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
+  const brandNameId = useId()
   // A page whose access snapshot excludes starting a Session offers no New Session affordance.
   const canStartSession = useRemoteAccess('session/create')
   const toggleLabel = collapsed ? t('toggle.open') : t('toggle.collapse')
@@ -308,7 +309,7 @@ export function SidebarRoot({
                     : <span className={css.copyVersion} data-copy-version onClick={copyVersion(buildVersion)}><FishLogo size={24} /></span>,
                 })}
               </span>
-              <span className={css.brandName}>
+              <span className={css.brandName} id={brandNameId}>
                 {renderSlot('sidebar.brand.name', {}, {
                   fallback: buildVersion === undefined
                     ? <span className={css.fallbackBrandName}>{t('brand.localBuild')}</span>
@@ -329,6 +330,7 @@ export function SidebarRoot({
                 type="button"
                 className={clsx(css.brand, css.wide)}
                 aria-label={t('session.new.label')}
+                aria-describedby={brandNameId}
                 aria-keyshortcuts={newShortcut?.aria}
                 onClick={(event) => {
                   if ((event.target as Element).closest('[data-copy-version]') !== null) return

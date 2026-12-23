@@ -120,6 +120,48 @@ describe('TreeView and TreeItem', () => {
     expect(parentKeyDown).toHaveBeenCalledOnce()
   })
 
+  it('only exposes aria-selected on the selected item', () => {
+    render(
+      <TreeView label="Selection">
+        <TreeItem itemKey="one" label="one" selected={false} />
+        <TreeItem itemKey="two" label="two" selected />
+        <TreeItem itemKey="three" label="three" />
+      </TreeView>,
+    )
+    expect(screen.getByRole('treeitem', { name: 'one' }).hasAttribute('aria-selected')).toBe(false)
+    expect(screen.getByRole('treeitem', { name: 'two' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('treeitem', { name: 'three' }).hasAttribute('aria-selected')).toBe(false)
+  })
+
+  it('moves selection with the focused selectable item', () => {
+    const onActiveKeyChange = vi.fn()
+    const children = (
+      <>
+        <TreeItem itemKey="one" label="one" selectable />
+        <TreeItem itemKey="two" label="two" selectable />
+        <TreeItem itemKey="three" label="three" selectable />
+      </>
+    )
+    const view = render(<TreeView label="Selection" onActiveKeyChange={onActiveKeyChange}>{children}</TreeView>)
+    const one = screen.getByRole('treeitem', { name: 'one' })
+    const two = screen.getByRole('treeitem', { name: 'two' })
+    expect(one.getAttribute('aria-selected')).toBe('true')
+    expect(onActiveKeyChange).toHaveBeenLastCalledWith('one')
+    fireEvent.keyDown(one, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(two)
+    expect(two.getAttribute('aria-selected')).toBe('true')
+    expect(one.hasAttribute('aria-selected')).toBe(false)
+    expect(onActiveKeyChange).toHaveBeenLastCalledWith('two')
+
+    view.rerender(
+      <TreeView label="Selection" defaultActiveKey="three" onActiveKeyChange={onActiveKeyChange}>{children}</TreeView>,
+    )
+    const three = screen.getByRole('treeitem', { name: 'three' })
+    expect(three.getAttribute('aria-selected')).toBe('true')
+    expect(two.hasAttribute('aria-selected')).toBe(false)
+    expect(onActiveKeyChange).toHaveBeenLastCalledWith('three')
+  })
+
   it('keeps actions and descendant rows from activating their parent row', () => {
     const onActivate = vi.fn()
     render(<MockTree onActivate={onActivate} />)

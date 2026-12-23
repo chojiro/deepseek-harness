@@ -25,6 +25,7 @@ import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
 import type { ExternalSessionId, ExternalSessionSourceView } from '../src/client/external-sessions.ts'
 import { renderMenuButton } from './menu-button.tsx'
 import { zh } from '../src/client/locales.ts'
+import rowsCss from '../src/client/rows/Rows.module.css'
 
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
@@ -117,6 +118,10 @@ function dragTarget(element: Element | Node | Document | Window): Element | Node
 
 function treeLabel(row: Element): HTMLElement {
   return row.querySelector<HTMLElement>('[data-tree-label]')!
+}
+
+function highlighted(row: Element): boolean {
+  return rowsCss.selected !== undefined && treeLabel(row).classList.contains(rowsCss.selected)
 }
 
 const dragStart = fireEvent.dragStart
@@ -350,7 +355,7 @@ describe('WorkspaceBrowser', () => {
     })
     fireEvent.click(screen.getByText('alpha'))
     const current = screen.getByText('current').closest('[role="treeitem"]')
-    expect(current?.getAttribute('aria-selected')).toBe('false')
+    expect(current?.getAttribute('aria-selected')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '搜索会话' }))
     const input = screen.getByPlaceholderText('搜索会话名称')
     expect(document.activeElement).toBe(input)
@@ -859,6 +864,31 @@ describe('WorkspaceBrowser', () => {
     expect(screen.getByText('beta-s')).toBeTruthy()
   })
 
+  it('moves Session selection with keyboard focus', () => {
+    const b = mount({
+      useSessions: hook(sessionState([
+        summary('alpha-one', 2),
+        summary('alpha-two', 1),
+      ], { main: sid('alpha-one') })),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['alpha-one', 'alpha-two'])])),
+    })
+    act(() => { b.store.actions.setGroupExpanded('alpha', true) })
+    const first = screen.getByText('alpha-one').closest<HTMLElement>('[role="treeitem"]')!
+    const second = screen.getByText('alpha-two').closest<HTMLElement>('[role="treeitem"]')!
+    fireEvent.focusIn(first)
+    expect(first.getAttribute('aria-selected')).toBe('true')
+    expect(highlighted(first)).toBe(true)
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(second)
+    expect(second.getAttribute('aria-selected')).toBe('true')
+    expect(first.hasAttribute('aria-selected')).toBe(false)
+    expect(highlighted(second)).toBe(true)
+    expect(highlighted(first)).toBe(false)
+    fireEvent.click(first)
+    expect(highlighted(first)).toBe(true)
+    expect(highlighted(second)).toBe(false)
+  })
+
   it('a title double-click asks for the rename dialog with the row title', () => {
     const requestSessionRename = vi.fn()
     const open = vi.fn()
@@ -1029,7 +1059,7 @@ describe('WorkspaceBrowser', () => {
     })
     const selected = (name: string) => screen.getByText(name).closest('[role="treeitem"]')?.getAttribute('aria-selected')
     expect(selected('parent')).toBe('true')
-    expect(selected('other')).toBe('false')
+    expect(selected('other')).toBeNull()
     expect(screen.queryByText('child')).toBeNull()
   })
 
@@ -1634,6 +1664,29 @@ describe('WorkspaceBrowser', () => {
     result.focus()
     fireEvent.keyDown(result, { key: 'Enter' })
     expect(open).toHaveBeenCalledWith(sid('needle-row'))
+  })
+
+  it('moves search-result selection with keyboard focus', () => {
+    mount({
+      useSessions: hook(sessionState([
+        summary('needle-one', 2, { displayTitle: 'Needle one' }),
+        summary('needle-two', 1, { displayTitle: 'Needle two' }),
+      ])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['needle-one', 'needle-two'])])),
+    })
+    fireEvent.click(screen.getByRole('button', { name: '搜索会话' }))
+    fireEvent.change(screen.getByPlaceholderText('搜索会话名称'), { target: { value: 'needle' } })
+    const results = within(screen.getByRole('tree', { name: '搜索结果' })).getAllByRole('treeitem')
+    expect(results).toHaveLength(2)
+    const [first, second] = results
+    expect(first!.getAttribute('aria-selected')).toBe('true')
+    expect(highlighted(first!)).toBe(true)
+    fireEvent.keyDown(first!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(second)
+    expect(second!.getAttribute('aria-selected')).toBe('true')
+    expect(first!.hasAttribute('aria-selected')).toBe(false)
+    expect(highlighted(second!)).toBe(true)
+    expect(highlighted(first!)).toBe(false)
   })
 
   it('collapses an empty search on outside click but keeps a non-empty query expanded', () => {

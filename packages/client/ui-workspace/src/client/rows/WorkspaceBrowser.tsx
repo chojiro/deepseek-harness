@@ -375,6 +375,9 @@ function SessionTree({
   const current = panelActive
     ? undefined
     : currentRowSessionId(list)
+  const [selectedRowKey, setSelectedRowKey] = useState<string | undefined>(
+    current === undefined ? undefined : `session:${current}`,
+  )
   const revealGroup = revealSessionId === undefined || !workspaceReady
     ? undefined
     : owningGroupKey(workspaces, revealSessionId)
@@ -671,7 +674,7 @@ function SessionTree({
               <SessionNodeItem
                 key={node.id}
                 node={node}
-                currentId={current}
+                currentId={selectedRowKey === `session:${node.id}` ? node.id : undefined}
                 now={now}
                 onOpen={open}
                 onRenameRequest={onSessionRenameRequest}
@@ -758,6 +761,7 @@ function SessionTree({
           className={css.treeView}
           label={t('section.sessions')}
           defaultActiveKey={current === undefined ? undefined : `session:${current}`}
+          onActiveKeyChange={setSelectedRowKey}
         >
           <AnimatedRows
             className={clsx(css.list, workspaceDropAtListStart && css.listTopDropActive)}
@@ -827,6 +831,9 @@ function FlatList({
   const currentId = panelActive
     ? undefined
     : currentRowSessionId(list)
+  const [selectedRowKey, setSelectedRowKey] = useState<string | undefined>(
+    currentId === undefined ? undefined : `session:${currentId}`,
+  )
   const commitDrag = (activeDrag: DragState, over: NonNullable<DragState['over']>): void => {
     if (dropCommitted.current) return
     dropCommitted.current = true
@@ -842,6 +849,7 @@ function FlatList({
           className={css.treeView}
           label={t('section.sessions')}
           defaultActiveKey={currentId === undefined ? undefined : `session:${currentId}`}
+          onActiveKeyChange={setSelectedRowKey}
         >
           <AnimatedRows
             className={clsx(css.list, css.flatList)}
@@ -860,7 +868,7 @@ function FlatList({
                 <SessionNodeItem
                   key={node.id}
                   node={node}
-                  currentId={currentId}
+                  currentId={selectedRowKey === `session:${node.id}` ? node.id : undefined}
                   now={now}
                   onOpen={open}
                   onRenameRequest={onSessionRenameRequest}
@@ -971,15 +979,18 @@ function SearchResults({
   const currentId = panelActive
     ? undefined
     : currentRowSessionId(list)
+  const [selectedRowKey, setSelectedRowKey] = useState<string | undefined>(
+    currentId === undefined ? undefined : `search:${currentId}`,
+  )
   return (
     <div className={clsx(css.treeBody, css.wide)}>
       <div className={css.list}>
-        <TreeView className={css.searchTree} label={t('search.results.aria')}>
+        <TreeView className={css.searchTree} label={t('search.results.aria')} onActiveKeyChange={setSelectedRowKey}>
           {results.items.map(result => (
             <SearchResultItem
               key={result.id}
               result={result}
-              currentId={currentId}
+              currentId={selectedRowKey === `search:${result.id}` ? result.id : undefined}
               onOpen={open}
               onUnarchive={onUnarchive}
               useSessionAccess={useSessionAccess}

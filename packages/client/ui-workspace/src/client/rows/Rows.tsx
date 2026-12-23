@@ -503,7 +503,7 @@ export function SearchResultItem({
           </Tooltip>
         )
         : undefined}
-      selected={selected}
+      selectable
       onActivate={activate}
       rowAttributes={{ 'data-row-key': `search:${result.id}` }}
       itemAttributes={{
@@ -708,7 +708,7 @@ export function SessionNodeItem({
           </span>
         </>
       )}
-      selected={selected}
+      selectable
       onActivate={activate}
       rowAttributes={{
         'data-row-key': `session:${node.id}`,

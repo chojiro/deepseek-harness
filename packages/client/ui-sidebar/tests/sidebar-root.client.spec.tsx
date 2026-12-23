@@ -232,6 +232,16 @@ describe('SidebarRoot shell', () => {
     expect(b.trackEntryClick).toHaveBeenCalledTimes(2)
   })
 
+  it('describes the brand shortcut with its rendered brand name', () => {
+    mountShell()
+    const name = screen.getByTestId('custom-brand-name')
+    const brand = name.closest('button')
+    expect(brand?.getAttribute('aria-label')).toBe('New session')
+    const descriptionId = brand?.getAttribute('aria-describedby')
+    expect(descriptionId).toBeTruthy()
+    expect(document.getElementById(descriptionId!)?.textContent).toContain('Custom Brand')
+  })
+
   it('reports the collapsed rail New Session as a sidebar click outside the Windows caption', () => {
     const b = mountShell({ collapsed: true, width: 56 })
     fireEvent.click(screen.getByRole('button', { name: 'New session' }))
@@ -293,6 +303,9 @@ describe('SidebarRoot shell', () => {
     expect(screen.getByText('DSH Local Build')).toBeTruthy()
     expect(screen.getByText('1.2.3-rc.4-0123456-dirty')).toBeTruthy()
     expect(container.querySelector('svg')).not.toBeNull()
+    const descriptionId = screen.getByText('DSH Local Build').closest('button')?.getAttribute('aria-describedby')
+    expect(descriptionId).toBeTruthy()
+    expect(document.getElementById(descriptionId!)?.textContent).toContain('DSH Local Build')
   })
 
   it.each([

@@ -37,8 +37,10 @@ export interface TreeViewProps {
   readonly label: string
   readonly children: ReactNode
   readonly className?: string | undefined
-  /** Preferred item when no item has received focus yet, or after the active item disappears. */
+  /** Preferred item initially, when this value changes, or after the active item disappears. */
   readonly defaultActiveKey?: string | undefined
+  /** Called when the tree's active (roving-focus) item changes. */
+  readonly onActiveKeyChange?: ((key: string) => void) | undefined
 }
 
 /**
@@ -47,17 +49,21 @@ export interface TreeViewProps {
  * @returns the tree element.
  */
 export function TreeView({
-  label, children, className, defaultActiveKey,
+  label, children, className, defaultActiveKey, onActiveKeyChange,
 }: TreeViewProps): ReactNode {
   const rootRef = useRef<HTMLDivElement>(null)
-  const [activeKey, setActiveKey] = useState<string>()
+  const [activeKey, setActiveKeyState] = useState<string>()
+  const setActiveKey = useCallback((key: string): void => {
+    setActiveKeyState(key)
+    onActiveKeyChange?.(key)
+  }, [onActiveKeyChange])
 
   const focusKey = useCallback((key: string): void => {
     const root = rootRef.current
     if (root === null) return
     treeItems(root).find(item => item.dataset.treeKey === key)?.focus()
     setActiveKey(key)
-  }, [])
+  }, [setActiveKey])
 
   const focusRelative = useCallback((currentKey: string, delta: number | 'first' | 'last'): void => {
     const root = rootRef.current
@@ -72,7 +78,7 @@ export function TreeView({
     if (target === undefined) return
     target.focus()
     if (target.dataset.treeKey !== undefined) setActiveKey(target.dataset.treeKey)
-  }, [])
+  }, [setActiveKey])
 
   const focusFirstChild = useCallback((parentKey: string): void => {
     const root = rootRef.current
@@ -87,7 +93,7 @@ export function TreeView({
       && !(child.dataset.treeParent === undefined && childLevel > parentLevel)) return
     child.focus()
     if (child.dataset.treeKey !== undefined) setActiveKey(child.dataset.treeKey)
-  }, [])
+  }, [setActiveKey])
 
   const focusParent = useCallback((key: string): void => {
     const root = rootRef.current
@@ -104,23 +110,33 @@ export function TreeView({
         return
       }
     }
-  }, [])
+  }, [setActiveKey])
+
+  const pendingDefaultActiveKey = useRef(defaultActiveKey)
+
+  useLayoutEffect(() => {
+    pendingDefaultActiveKey.current = defaultActiveKey
+  }, [defaultActiveKey])
 
   useLayoutEffect(() => {
     const root = rootRef.current
     if (root === null) return
     const items = treeItems(root)
     if (items.length === 0) return
+    const pending = pendingDefaultActiveKey.current
+    if (pending !== undefined && items.some(item => item.dataset.treeKey === pending)) {
+      pendingDefaultActiveKey.current = undefined
+      setActiveKey(pending)
+      return
+    }
     if (activeKey !== undefined && items.some(item => item.dataset.treeKey === activeKey)) return
-    const preferred = defaultActiveKey !== undefined && items.some(item => item.dataset.treeKey === defaultActiveKey)
-      ? defaultActiveKey
-      : items[0]?.dataset.treeKey
+    const preferred = items[0]?.dataset.treeKey
     if (preferred !== undefined) setActiveKey(preferred)
-  }, [activeKey, children, defaultActiveKey])
+  }, [activeKey, children, defaultActiveKey, setActiveKey])
 
   const value = useMemo<TreeViewContextValue>(() => ({
     activeKey, setActiveKey, focusKey, focusParent, focusRelative, focusFirstChild,
-  }), [activeKey, focusFirstChild, focusKey, focusParent, focusRelative])
+  }), [activeKey, focusFirstChild, focusKey, focusParent, focusRelative, setActiveKey])
 
   return (
     <div className={className} ref={rootRef} role="tree" aria-label={label}>
@@ -145,7 +161,10 @@ export interface TreeItemProps {
   readonly expanded?: boolean | undefined
   readonly onToggle?: ((itemKey: string) => void) | undefined
   readonly onActivate?: ((itemKey: string) => void) | undefined
+  /** Controlled selected state; only true exposes aria-selected. */
   readonly selected?: boolean | undefined
+  /** Participate in selection that follows the tree's active item. */
+  readonly selectable?: boolean | undefined
   readonly disabled?: boolean | undefined
   /** Explicit level for a flat tree; nested items derive their level. */
   readonly level?: number | undefined
@@ -168,7 +187,7 @@ export interface TreeItemProps {
  * @returns the row wrapper.
  */
 export function TreeItem({
-  itemKey, label, actions, children, footer, expanded, onToggle, onActivate, selected, disabled,
+  itemKey, label, actions, children, footer, expanded, onToggle, onActivate, selected, selectable, disabled,
   level, posInSet, setSize, className, itemClassName, labelClassName, labelAttributes, actionsClassName, groupClassName,
   rowAttributes, itemAttributes, rowRef,
 }: TreeItemProps): ReactNode {
@@ -183,9 +202,11 @@ export function TreeItem({
   const externalClick = itemAttributes?.onClick
   const externalKeyDown = itemAttributes?.onKeyDown
   const externalFocus = itemAttributes?.onFocus
+  const isSelected = selected === true || (selectable === true && tree.activeKey === itemKey)
 
   const activate = (): void => {
     if (disabled === true) return
+    tree.setActiveKey(itemKey)
     if (onActivate !== undefined) onActivate(itemKey)
     else if (expandable) onToggle?.(itemKey)
   }
@@ -265,7 +286,7 @@ export function TreeItem({
         data-tree-level={itemLevel}
         aria-level={itemLevel}
         aria-expanded={expandable ? isExpanded : undefined}
-        aria-selected={selected === undefined ? undefined : selected}
+        aria-selected={isSelected ? true : undefined}
         aria-disabled={disabled === true ? true : undefined}
         aria-posinset={posInSet}
         aria-setsize={setSize}
