@@ -53,7 +53,7 @@ Switching the bundle on or off adds or removes one tool schema in Creator sessio
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- There is no official index; Discover lists only the index sources the user adds.
+- The DSH fork's curated index is a starting suggestion, not an official endorsement or an installation guarantee. Discover also lists index sources the user adds.
 
 -----
 
