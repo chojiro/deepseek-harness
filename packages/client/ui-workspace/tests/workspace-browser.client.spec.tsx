@@ -3222,6 +3222,7 @@ describe('WorkspaceBrowser external session sources', () => {
     expect(row).not.toBeNull()
     expect(row?.textContent).toContain('External chat')
     expect(row?.textContent).toContain('Codex')
+    expect(row?.getAttribute('aria-description')).toBe('Codex')
     expect(row?.querySelector('button')).toBeNull()
     expect(row?.getAttribute('role')).toBe('treeitem')
 

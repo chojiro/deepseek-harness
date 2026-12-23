@@ -747,7 +747,7 @@ export function SessionNodeItem({
  * A read-only conversation supplied by another agent. It shares the row
  * layout but has no native Session actions, hover card, drag, or context menu.
  * @param props.sourceId - registered source ID that owns the row.
- * @param props.sourceLabel - visible provider badge.
+ * @param props.sourceLabel - visible provider badge, also exposed as the row's accessible description.
  * @param props.row - provider-owned row data.
  * @param props.now - one clock sample for all row timestamps.
  * @param props.onOpen - hand the raw source-local ID back to its provider.
@@ -785,7 +785,7 @@ export function ExternalSessionNodeItem({
       )}
       onActivate={activate}
       rowAttributes={{ 'data-row-key': `external:${sourceId}:${row.id}` }}
-      itemAttributes={{ 'data-external-source': sourceId }}
+      itemAttributes={{ 'data-external-source': sourceId, 'aria-description': sourceLabel }}
     />
   )
 }
