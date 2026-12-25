@@ -1,16 +1,19 @@
 /** Installed release version in General Settings, with hidden 5-click unlock in Desktop. */
 import { useCallback, useState } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DesktopChannelSource } from './desktop-channel-source.ts'
+import type { DesktopUpdateView } from '../types.ts'
+import { DesktopUpdateIndicator } from './DesktopUpdateIndicator.tsx'
 import css from './CurrentVersionRow.module.css'
 
 const UNLOCK_CLICKS_REQUIRED = 5
 
 /** Channel observation and optional Desktop unlock action injected into CurrentVersionRow. */
 export interface CurrentVersionRowInjected {
-  hooks: { channel: DesktopChannelSource['store'] }
+  hooks: { channel: DesktopChannelSource['store']; desktopUpdate: HostObservable<DesktopUpdateView> }
   unlock?: () => Promise<void>
+  openDesktopUpdate?: () => void
 }
 
 /** Props for CurrentVersionRow in Web (inactive channel store, no unlock) and Desktop (live channel store + unlock). */
@@ -24,8 +27,9 @@ export type CurrentVersionRowProps =
  * @param props - runtime share, localized copy, and channel observation with optional Desktop unlock controls.
  * @returns the current release label and confirmation modal, or nothing when build metadata is absent.
  */
-export function CurrentVersionRow({ t, useChannel, unlock }: CurrentVersionRowProps) {
+export function CurrentVersionRow({ t, useChannel, useDesktopUpdate, unlock, openDesktopUpdate }: CurrentVersionRowProps) {
   const snapshot = useChannel(value => value)
+  const update = useDesktopUpdate(value => value)
   const [clicks, setClicks] = useState(0)
   const [confirming, setConfirming] = useState(false)
   const dismiss = useCallback((): void => { setConfirming(false) }, [])
@@ -43,6 +47,7 @@ export function CurrentVersionRow({ t, useChannel, unlock }: CurrentVersionRowPr
     && !state.unlocked
     && !state.changing
     && state.error === undefined
+    && state.fixed !== true
     && snapshot.pending === undefined
     && !snapshot.failed
   return (
@@ -59,7 +64,15 @@ export function CurrentVersionRow({ t, useChannel, unlock }: CurrentVersionRowPr
           }
         } : undefined}
       >
-        {t('general.currentVersion', { version })}
+        <span>{t('general.currentVersion', { version })}</span>
+        {update.presentation?.version !== undefined && update.presentation.phase !== 'idle' && (
+          <span className={css.available}>{t('general.availableVersion', { version: update.presentation.version })}</span>
+        )}
+        {openDesktopUpdate !== undefined && (
+          <div className={css.action}>
+            <DesktopUpdateIndicator wide hidden={false} t={t} view={update} onOpen={openDesktopUpdate} />
+          </div>
+        )}
       </div>
       {canUnlock && (
         <Modal

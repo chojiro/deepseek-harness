@@ -43,6 +43,14 @@ import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLoc
 import type { DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
+import { A11yUpdateCoordinator } from './updates/a11y/coordinator.ts'
+import {
+  DSH_A11Y_APP_ID,
+  DSH_A11Y_FEED_URL,
+  DSH_A11Y_UPDATE_ORIGIN,
+  DSH_A11Y_UPDATE_PATH,
+  DSH_A11Y_UPDATE_PUBLIC_KEY,
+} from './updates/a11y/config.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
 import { DesktopCommandManager } from './command-management.ts'
 import { serveWebDocument, forwardWebRequest, removeLegacyHostCookies } from './web-document.ts'
@@ -769,73 +777,94 @@ async function main(): Promise<void> {
   let cachedBundledDshVersion: string | undefined
   const readBundledDshVersion = (): string =>
     cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
-  const updates = new DesktopUpdateCoordinator(
-    publishUpdate,
-    async () => {
-      await commandManager.idle()
-      await workspaceRecovery
-      await startup?.catch(() => undefined)
-      const host = backend.host
-      if (host === undefined) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
-      const active = await host.updateTasks('inspect')
-      const parent = currentDialogWindow()
-      if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
-      const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
-      const confirmation: Electron.MessageBoxOptions = {
-        type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
-        message: active ? locale.messages.updateActiveTasks : ready.message,
-        detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
-        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
-        defaultId: 1, cancelId: 1,
-      }
-      if (isMandatory()) {
-        if (!await mandatoryUI?.confirm(updates.state.version ?? '', active)) return false
-      } else {
-        const result = await updateDialog.show(parent, confirmation)
-        if (result.response !== 0 || isMandatory()) return false
-      }
-      // The update lock rejects new HTTP requests, including analytics intake.
-      await track('desktop_upgrade_install_restart_click', {})
-      if (backend.host !== host) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
-      // Freeze new moves only after confirmation and drain moves accepted while the dialog was open.
-      appImagePathLocked = true
-      try {
-        if (launchIdentity) await appImageWork
-        const stillActive = await host.updateTasks('lock')
-        if (stillActive && !active) throw new DesktopUpdatePreparationError('tasks-changed', locale.messages.updateTasksChanged)
-        mandatoryUI?.preparingRestart(stillActive)
-        // The embedded Platform document holds credentials issued by the Host that is about to stop.
-        await platformView.closeAndWait()
-        await disposeFileDrag().catch((error: unknown) => { console.error(error) })
-        requireCleanStop = true
-        updateStopFailure = undefined
-        await Promise.all([backend.stop(), stopOperationReports()])
-        updateStoppedHost = true
-        // The backend's async cleanup callback can assign this after the reset above.
-        const stopFailure = updateStopFailure as DesktopHostUncleanExitError | undefined
-        if (stopFailure !== undefined) throw new DesktopUpdatePreparationError('stop-failed', locale.messages.updateStopFailed, stopFailure.message)
-        await operationJournal?.drain(500)
-        updateJournal?.action('install-confirmed')
-        shellInstallerOwnsQuit = true
-      } catch (error) {
-        operationReportsStopping = shuttingDown
-        operationReportStop = undefined
-        if (!updateStoppedHost) await host.updateTasks('unlock').catch((unlockError: unknown) => { console.error(unlockError) })
-        throw error
-      } finally {
-        appImagePathLocked = false
-        requireCleanStop = false
-      }
-      return true
-    },
-    undefined, undefined, undefined,
-    (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
-    updateChannel,
-    undefined,
-    () => ({ configVersion, unlocked: channelState?.unlocked ?? false, bundledDshVersion: readBundledDshVersion() }),
-  )
-
-  if (initialChannel.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
+  const beforeRestart = async (): Promise<boolean> => {
+    await commandManager.idle()
+    await workspaceRecovery
+    await startup?.catch(() => undefined)
+    const host = backend.host
+    if (host === undefined) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
+    const active = await host.updateTasks('inspect')
+    const parent = currentDialogWindow()
+    if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
+    const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
+    const rollback = updates instanceof A11yUpdateCoordinator && updates.action === 'rollback'
+    const confirmation: Electron.MessageBoxOptions = {
+      type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
+      message: active ? locale.messages.updateActiveTasks : ready.message,
+      detail: `${active ? locale.messages.updateActiveTasksDetail : ready.detail}${rollback ? `\n\n${locale.messages.updateRollbackWarning}` : ''}`,
+      buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
+      defaultId: 1, cancelId: 1,
+    }
+    if (isMandatory()) {
+      if (!await mandatoryUI?.confirm(updates.state.version ?? '', active)) return false
+    } else {
+      const result = await updateDialog.show(parent, confirmation)
+      if (result.response !== 0 || isMandatory()) return false
+    }
+    // The update lock rejects new HTTP requests, including analytics intake.
+    await track('desktop_upgrade_install_restart_click', {})
+    if (backend.host !== host) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
+    // Freeze new moves only after confirmation and drain moves accepted while the dialog was open.
+    appImagePathLocked = true
+    try {
+      if (launchIdentity) await appImageWork
+      const stillActive = await host.updateTasks('lock')
+      if (stillActive && !active) throw new DesktopUpdatePreparationError('tasks-changed', locale.messages.updateTasksChanged)
+      mandatoryUI?.preparingRestart(stillActive)
+      // The embedded Platform document holds credentials issued by the Host that is about to stop.
+      await platformView.closeAndWait()
+      await disposeFileDrag().catch((error: unknown) => { console.error(error) })
+      requireCleanStop = true
+      updateStopFailure = undefined
+      await Promise.all([backend.stop(), stopOperationReports()])
+      updateStoppedHost = true
+      // The backend's async cleanup callback can assign this after the reset above.
+      const stopFailure = updateStopFailure as DesktopHostUncleanExitError | undefined
+      if (stopFailure !== undefined) throw new DesktopUpdatePreparationError('stop-failed', locale.messages.updateStopFailed, stopFailure.message)
+      await operationJournal?.drain(500)
+      updateJournal?.action('install-confirmed')
+      shellInstallerOwnsQuit = true
+    } catch (error) {
+      operationReportsStopping = shuttingDown
+      operationReportStop = undefined
+      if (!updateStoppedHost) await host.updateTasks('unlock').catch((unlockError: unknown) => { console.error(unlockError) })
+      throw error
+    } finally {
+      appImagePathLocked = false
+      requireCleanStop = false
+    }
+    return true
+  }
+  const isA11yBuild = typeof manifest === 'object' && manifest !== null
+    && 'dshDesktopAppId' in manifest && manifest.dshDesktopAppId === DSH_A11Y_APP_ID
+  let updates: DesktopUpdateCoordinator | A11yUpdateCoordinator
+  if (isA11yBuild) {
+    updates = new A11yUpdateCoordinator({
+      publish: publishUpdate,
+      beforeRestart,
+      feedUrl: DSH_A11Y_FEED_URL,
+      publicKey: DSH_A11Y_UPDATE_PUBLIC_KEY,
+      releaseOrigin: `${DSH_A11Y_UPDATE_ORIGIN}${DSH_A11Y_UPDATE_PATH}`,
+      currentVersion: () => app.getVersion(),
+      dataDirectory: app.getPath('userData'),
+      executablePath: process.execPath,
+      installerLogPath: join(app.getPath('userData'), 'dsh-a11y-update-install.log'),
+      enabled: () => app.isPackaged && process.platform === 'win32',
+      quit: () => { app.quit() },
+    })
+    channelState = { channel: 'stable', unlocked: false, changing: false, fixed: true }
+  } else {
+    updates = new DesktopUpdateCoordinator(
+      publishUpdate,
+      beforeRestart,
+      undefined, undefined, undefined,
+      (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
+      updateChannel,
+      undefined,
+      () => ({ configVersion, unlocked: channelState?.unlocked ?? false, bundledDshVersion: readBundledDshVersion() }),
+    )
+    if (initialChannel.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
+  }
   const publishChannel = (state: DesktopChannelState): DesktopChannelState => {
     channelState = state
     for (const window of BrowserWindow.getAllWindows()) {

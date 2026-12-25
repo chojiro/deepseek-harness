@@ -21,7 +21,11 @@ The 0.3.0 workspace-history and 0.3.1 Signet plugins are downloaded as versioned
 
 ## Updates and removal
 
-DSH A11y has **no automatic updates** in this release. Its normal update feed and mandatory-update policy are not included. To move to a newer release, quit DSH A11y, verify the newer installer against its published SHA-256 value, and run it. This replaces the application while retaining `$DSH_HOME`.
+DSH A11y checks its signed update feed at `https://nicolingus.dk/dsh-a11y/stable.json`. Checking does not download or install anything. After DSH A11y shows an available version, downloading and installation each require confirmation. The update metadata is signed independently; the installer itself remains unsigned. The public [download page](https://nicolingus.dk/dsh-a11y/) keeps the current installer and its SHA-256 available for manual installation.
+
+The first updater-enabled build must be installed manually: releases before it do not contain this updater. After that, DSH A11y can install later releases in place. Every installer remains in its versioned release directory, so an explicitly signed rollback can return to an earlier version when needed. Rollback replaces application files only. Your `$DSH_HOME` sessions, credentials, plugins, and other data stay in place, but they are not restored to an earlier snapshot. A newer version may already have changed that data; a release whose data format has moved forward can therefore need a compatible app version or manual recovery. An authorized rollback is shown through the normal confirmation flow with this warning; older clients do not automatically downgrade merely because an older manifest was published.
+
+The mandatory-update policy remains excluded. Updates can be downloaded manually from the download page or installed through DSH A11y; both replace the application while retaining `$DSH_HOME`.
 
 Uninstall **DSH A11y** from Windows Settings → Apps. The uninstaller removes the application files, shortcuts, owned command/protocol registrations and DSH A11y's Electron user-data cache, while leaving `$DSH_HOME` intact. The downloaded Signet service, plugin code, credentials and memory live under `$DSH_HOME` and are retained with the rest of its data. DSH A11y has no separate managed-memory deletion control yet; removing those files erases the managed store but does not erase copies already in a conversation or sent to a model provider.
 
@@ -35,16 +39,42 @@ The fork exists to improve accessibility, but that does not mean every part of u
 
 ## Build the unsigned installer
 
-From a checkout of this fork on Windows with the upstream development prerequisites and Inno Setup 6:
+From a checkout of this fork on Windows with the upstream development prerequisites and Inno Setup 6, build the Desktop and bundled DSH payload at their shared `1.0.0` version:
 
 ```powershell
 $env:DSH_DESKTOP_APP_ID = 'io.github.chojiro.dsha11y'
 $env:DSH_DESKTOP_UNSIGNED = '1'
 $env:DSH_CLIENT_TITLE = 'DSH A11y'
-pwsh -NoProfile -File apps/desktop/installer-inno/build.ps1
+pnpm --dir apps/desktop run package:win:x64:unsigned -- --build-version 1.0.0
 ```
 
-The script packages the existing Desktop `win-unpacked` payload with the fork-owned installer. It does not modify the updater or require signing credentials. The generated installer and its checksum are release artifacts, not committed source files.
+Then package that payload with the fork-owned installer:
+
+```powershell
+pwsh -NoProfile -File apps/desktop/installer-inno/build.ps1 -Version '1.0.0'
+```
+
+Pass the same version used by the Desktop packaging run. The script packages the existing Desktop `win-unpacked` payload with the fork-owned installer. It does not require signing credentials. The generated installer and its checksum are release artifacts, not committed source files.
+
+To sign and publish that installer to the Pi, keep the update-signing private key outside the repository and run:
+
+```powershell
+pnpm exec tsx apps/desktop/scripts/a11y-feed.ts --installer 'apps/desktop/.desktop-build/targets/win-x64/inno-artifacts/dsh-a11y-1.0.0-win-x64-unsigned.exe' --version '1.0.0' --private-key "$env:LOCALAPPDATA\DSH-A11y\signing\update-ed25519.pem" --deploy
+```
+
+The script reads the current feed's sequence, signs the new manifest, stages the installer and landing page through `ssh pi` and `scp`, and replaces the mutable feed pointer last. It refuses to replace a feed that changed during publication and refuses to overwrite published installer bytes. For an authorized rollback, add `--rollback-from` with the comma-separated installed versions it applies to; the target version is still supplied with `--version`, and its retained installer path must exist on the Pi. Only for the initial pre-release cleanup, `--reset-sequence` starts the feed at 1; do not use it after clients have consumed a later sequence. Never copy the private key to the Pi.
+
+The generated download page links the public DSH A11y and DeepSeek Harness repositories. Each feed points its `releaseNotesUrl` at the matching GitHub Release (`https://github.com/chojiro/deepseek-harness/releases/tag/dsh-v<version>`), and the page's “What’s new” link uses that same URL. `DSH_A11Y_PUBLIC_GITHUB_URL` in `apps/desktop/src/updates/a11y/config.ts` is the single repository-URL source. The generated [plugin guide](https://nicolingus.dk/dsh-a11y/plugins/) describes the two fork-supported plugins and links each to its own setup instructions.
+
+After committing and pushing a release, create its GitHub Release from `DSH-A11Y-RELEASE-NOTES.md` (the current release's title and notes) with the `dsh-v<version>` tag and attach the installer. Do not create a mirrored release page on `nicolingus.dk`; the signed feed and the download page link to the GitHub Release so the notes have one canonical, versioned home.
+
+To change only page wording or styling, run the site-only command. It reads and verifies the current signed feed, regenerates the home and plugin pages from that release, and uploads those pages without changing the feed or its sequence:
+
+```powershell
+pnpm exec tsx apps/desktop/scripts/a11y-site-publish.ts --deploy
+```
+
+Publishing a new installer remains the release flow: `a11y-feed.ts` signs and publishes the new feed and regenerates the same pages from that new manifest. Both paths use the same page renderer, so download links and release metadata stay aligned.
 
 ## Licence
 

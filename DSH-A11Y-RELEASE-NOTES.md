@@ -1,10 +1,12 @@
-# DSH A11y 0.3.0-rc.4.a11y.3
+# DSH A11y 1.0.1
 
-Windows x64 release. The executable is unsigned and has no automatic-update feed or mandatory-update policy. The installer continues to contain only DSH A11y; plugins and the Signet service are downloaded separately from Plugins after confirmation.
+Windows x64 release. DSH A11y checks its signed update feed, downloads only after confirmation, and hands the verified installer to the fork-owned silent Inno Setup update path. This is the first updater-enabled build, so older installations need this one manual replacement. The executable is still unsigned and the mandatory-update policy remains excluded. The installer contains only DSH A11y; plugins and the Signet service are downloaded separately from Plugins after confirmation.
 
 ## Changes
 
 - DSH A11y has its own application ID, product name, icons, installer artwork and Desktop chrome. The underlying DSH package names and protocol identifiers remain unchanged for compatibility.
+- DSH A11y now checks the signed static feed at `https://nicolingus.dk/dsh-a11y/stable.json`. The manifest pins release version, platform, byte length, SHA-256, feed sequence, and update or rollback intent under an Ed25519 signature. Checks do not install; download and installation remain separate confirmed actions. An explicitly signed rollback must name the installed versions it applies to and cannot be replayed after a newer feed sequence. The [download page](https://nicolingus.dk/dsh-a11y/) retains versioned installers and their SHA-256 values.
+- The Inno Setup installer accepts an update-only handoff that waits for the previous application process, replaces files in place without a Windows restart, and relaunches with `--updated`. The existing active-task check and graceful Host shutdown execute before that handoff. Rollback uses the same path after a warning that application files, not `$DSH_HOME` data, are being restored.
 - New Web and Desktop profiles include the plugin catalog and start with both the generic and fork catalogs.
 - DSH A11y removes product analytics and feedback-triggered session telemetry from its standard compositions. It retains the separate, adjustable **Upload session log when using the official model API** setting for the official DeepSeek API; when enabled, conversation content is included in those model requests for service improvement. Other model providers are unaffected.
 - Plugin catalog versions can name immutable HTTPS archives with a displayed download size, exact byte length and SHA-256. The installer verifies those bytes before pnpm receives the archive and retains its HTTPS source and SHA-512 integrity in the lockfile.
@@ -15,17 +17,17 @@ Windows x64 release. The executable is unsigned and has no automatic-update feed
 
 ## Installer
 
-File: `dsh-a11y-0.3.0-rc.4.a11y.3-win-x64-unsigned.exe`
+File: `dsh-a11y-1.0.1-win-x64-unsigned.exe`
 
 ```text
-f64d42a08e03d615a3d30c271b18c3f00a41230d9df3127ed233dc08b7edfa1d  dsh-a11y-0.3.0-rc.4.a11y.3-win-x64-unsigned.exe
+06eeed8c40bbce900367cec12d70aeeb75df3f2eb8f90c6308e5fc48f9355bca  dsh-a11y-1.0.1-win-x64-unsigned.exe
 ```
 
-Size: 369,314,412 bytes. The installer is built from the unsigned Desktop payload by the fork-owned Inno Setup script in `apps/desktop/installer-inno`. Windows reports it as NotSigned. It does not contain plugin archives, Signet, or plugin dependency payloads.
+Size: 369,319,686 bytes. The installer is built from the unsigned Desktop payload by the fork-owned Inno Setup script in `apps/desktop/installer-inno`. Windows reports it as NotSigned. It does not contain plugin archives, Signet, or plugin dependency payloads. The desktop shell and its bundled DSH runtime both report 1.0.1. The published page and signed feed match this size and SHA-256.
 
 ## Qualification status
 
-- DSH artifact build passed all 11 gates. The client aggregate typecheck failure found during packaging was fixed and the client aggregate typecheck then passed.
+- The 1.0.1 Desktop packaging run passed all 11 build gates and its post-package Office smoke. Settings → General → Version and updates now shows the available version and contains the same Update button as the sidebar. Focused updater tests cover signed-feed rejection, semver and rollback policy, sequence replay, verified download, stale-copy refusal, and installer arguments.
 - Focused plugin-manager tests covered archive pin validation, verified download/tamper rejection, ready contribution lifetime and status display. The managed Signet adapter passes 42 tests and the guided workspace-history package passes 4 tests.
 - The Windows packaging command completed with all 11 build gates passing and the post-package Office smoke succeeding. On Windows, the smoke now copies the packaged resources to a short temporary path before running the Python and LibreOffice checks, because those native loaders resolve directory junctions back to the long checkout path and still use `MAX_PATH`. The release payload itself is unchanged.
 - The published Signet service was exercised on an isolated workspace: exact binary download/verification, no-start initialization, team-authenticated scope bootstrap, attached handshake, authenticated memory write and recall, graceful stop, and restart persistence were exercised at the component level. The project owner separately reports that the installer installs, unpacks the expected application payload, registers each plugin when enabled, shows its setup screen, and uninstalls.
@@ -35,4 +37,4 @@ Size: 369,314,412 bytes. The installer is built from the unsigned Desktop payloa
 
 ## Manual upgrade
 
-Quit DSH A11y and run a newer installer. This draft has no automatic updates. `$DSH_HOME` data is retained across replacement and uninstall. Downloaded plugin/service files, credentials and memory live under `$DSH_HOME` and remain after uninstall; DSH A11y currently has no separate managed-memory deletion control.
+Use the sidebar Update button to move from 1.0.0 to 1.0.1. Releases before the updater-enabled builds do not contain the updater and must be installed manually once. `$DSH_HOME` data is retained across replacement and uninstall. Downloaded plugin/service files, credentials and memory live under `$DSH_HOME` and remain after uninstall; DSH A11y currently has no separate managed-memory deletion control.

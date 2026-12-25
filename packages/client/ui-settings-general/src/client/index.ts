@@ -97,6 +97,9 @@ export function apply(ctx: ClientContext): void {
     }),
   }, DeveloperToolsRow))
   // Version information follows the core preferences; Desktop binds hidden 5-click channel unlock.
+  const carrier = (globalThis as typeof globalThis & { dshDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }).dshDesktop
+  const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
+  ctx.effect(() => () => { desktopUpdate.dispose() }, 'ui-settings-general: desktop update carrier')
   const inactiveChannel = createSnapshotStore<DesktopChannelSnapshot>({ failed: false })
   let channel: DesktopChannelSource | undefined
   ctx.slots.inject('settings.general.group.updates.item', () => ctx.slots.register({
@@ -107,16 +110,14 @@ export function apply(ctx: ClientContext): void {
     inject: (): CurrentVersionRowInjected => {
       const desktopChannel = channel
       return {
-        hooks: { channel: desktopChannel?.store ?? inactiveChannel },
+        hooks: { channel: desktopChannel?.store ?? inactiveChannel, desktopUpdate: desktopUpdate.store },
         ...(desktopChannel === undefined ? {} : { unlock: () => desktopChannel.unlockNightly() }),
+        openDesktopUpdate: () => { desktopUpdate.open() },
       }
     },
   }, CurrentVersionRow))
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-settings-general: dictionaries')
   const connection = ctx.get('connection') as ConnectionHandle
-  const carrier = (globalThis as typeof globalThis & { dshDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }).dshDesktop
-  const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
-  ctx.effect(() => () => { desktopUpdate.dispose() }, 'ui-settings-general: desktop update carrier')
   const channelBridge = carrier?.protocolVersion === 1 ? carrier.updates?.channels : undefined
   if (channelBridge !== undefined) {
     const desktopChannel = new DesktopChannelSource(channelBridge)

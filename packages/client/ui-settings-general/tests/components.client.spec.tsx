@@ -310,6 +310,7 @@ describe('current version', () => {
   const inactiveUseChannel = bindSnapshotSelector(
     createSnapshotStore<import('../src/client/desktop-channel-source.ts').DesktopChannelSnapshot>({ failed: false }),
   )
+  const inactiveUseDesktopUpdate = bindSnapshotSelector(createSnapshotStore<DesktopUpdateView>({ failed: false, opening: false }))
 
   it.each([
     ['Current version: 1.2.3-rc.4', en],
@@ -321,14 +322,15 @@ describe('current version', () => {
       for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value))
       return text
     }
-    render(<CurrentVersionRow {...kit} t={translate} useChannel={inactiveUseChannel} />)
+    render(<CurrentVersionRow {...kit} t={translate} useChannel={inactiveUseChannel} useDesktopUpdate={inactiveUseDesktopUpdate} />)
     expect(screen.getByText(expected)).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('omits the row when a partial build has no version metadata', () => {
     vi.stubEnv('DSH_CLIENT_VERSION', undefined)
-    const view = render(<CurrentVersionRow {...kit} t={t} useChannel={inactiveUseChannel} />)
+    const view = render(<CurrentVersionRow {...kit} t={t} useChannel={inactiveUseChannel}
+      useDesktopUpdate={inactiveUseDesktopUpdate} />)
     expect(view.container.textContent).toBe('')
   })
 
@@ -348,7 +350,7 @@ describe('current version', () => {
     render(
       <>
         <DesktopChannelRow {...kit} t={t} useChannel={useChannel} select={vi.fn(async () => {})} />
-        <CurrentVersionRow {...kit} t={t} useChannel={useChannel} unlock={unlock} />
+        <CurrentVersionRow {...kit} t={t} useChannel={useChannel} useDesktopUpdate={inactiveUseDesktopUpdate} unlock={unlock} />
       </>,
     )
     expect(screen.getByRole('group', { name: 'Update channel' })).toBeDefined()
@@ -373,6 +375,27 @@ describe('current version', () => {
 
     for (let i = 0; i < 5; i++) fireEvent.click(versionRow)
     expect(screen.queryByRole('dialog', { name: en['desktop.channel.unlock.title'] })).toBeNull()
+  })
+
+  it('shows the available version beside the current version while an update is offered', () => {
+    vi.stubEnv('DSH_CLIENT_VERSION', '1.0.0')
+    const translate: TriggerContentProps['t'] = (key, params) => {
+      let text = (en as Record<string, string>)[key] ?? key
+      for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value))
+      return text
+    }
+    const updates = createSnapshotStore<DesktopUpdateView>({
+      failed: false,
+      opening: false,
+      presentation: { phase: 'available', version: '1.1.0' },
+    })
+    const openDesktopUpdate = vi.fn()
+    render(<CurrentVersionRow {...kit} t={translate} useChannel={inactiveUseChannel}
+      useDesktopUpdate={bindSnapshotSelector(updates)} openDesktopUpdate={openDesktopUpdate} />)
+    expect(screen.getByText('Current version: 1.0.0')).toBeTruthy()
+    expect(screen.getByText('Available version: 1.1.0')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    expect(openDesktopUpdate).toHaveBeenCalledOnce()
   })
 })
 

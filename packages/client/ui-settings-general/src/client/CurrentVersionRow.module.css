@@ -5,3 +5,11 @@
   line-height: 22px;
   overflow-wrap: anywhere;
 }
+
+.available {
+  display: block;
+}
+
+.action {
+  margin-top: 8px;
+}

@@ -1,5 +1,7 @@
 #define MyAppName "DSH A11y"
-#define MyAppVersion "0.3.0-rc.4.a11y.3"
+#ifndef MyAppVersion
+  #error MyAppVersion must be supplied by build.ps1
+#endif
 #define MyAppPublisher "DSH A11y contributors"
 #define MyAppURL "https://github.com/chojiro/deepseek-harness"
 #define MyAppExeName "DSH A11y.exe"
@@ -23,7 +25,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 OutputDir=..\.desktop-build\targets\win-x64\inno-artifacts
-OutputBaseFilename=dsh-a11y-0.3.0-rc.4.a11y.3-win-x64-unsigned
+OutputBaseFilename=dsh-a11y-{#MyAppVersion}-win-x64-unsigned
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern dynamic
@@ -59,6 +61,7 @@ Name: "{userdesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--updated"; Flags: nowait; Check: IsUpdateSetup
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\uninstall\uninstall-registration.ps1"" -Directory ""{app}"" -ExecutableName ""{#MyAppExeName}"" -EnvironmentKey ""Environment"" -OwnerKey ""Software\DeepSeekHarness\Command"" -ProtocolKey ""Software\Classes\dsh"" -ReportPath ""{tmp}\dsha11y-uninstall-registration.txt"""; Flags: runhidden waituntilterminated; RunOnceId: "DshRemoveOwnedRegistrations"
@@ -68,6 +71,81 @@ Type: filesandordirs; Name: "{userappdata}\@deepseek-ai\dsh-desktop"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}"
 
 [Code]
+var
+  UpdateMode: Boolean;
+  UpdatePid: DWORD;
+
+function OpenProcess(DesiredAccess: DWORD; InheritHandle: BOOL; ProcessId: DWORD): THANDLE;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THANDLE; Milliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THANDLE): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function IsUpdateSetup: Boolean;
+begin
+  Result := UpdateMode;
+end;
+
+procedure ReadUpdateArguments;
+var
+  Index: Integer;
+  Argument: string;
+  Value: string;
+  Prefix: string;
+begin
+  UpdateMode := False;
+  UpdatePid := 0;
+  Prefix := '/DSHA11YUPDATE=';
+  for Index := 1 to ParamCount do
+  begin
+    Argument := ParamStr(Index);
+    if CompareText(Copy(Argument, 1, Length(Prefix)), Prefix) = 0 then
+    begin
+      Value := Copy(Argument, Length(Prefix) + 1, Length(Argument));
+      if (Value <> '') and (StrToIntDef(Value, 0) > 0) then
+      begin
+        UpdateMode := True;
+        UpdatePid := StrToInt(Value);
+      end;
+    end;
+  end;
+end;
+
+function WaitForPreviousApplication: Boolean;
+var
+  Handle: THANDLE;
+  WaitResult: DWORD;
+begin
+  if UpdatePid = 0 then
+  begin
+    Result := True;
+    Exit;
+  end;
+  Handle := OpenProcess($00100000, False, UpdatePid);
+  if Handle = 0 then
+  begin
+    Result := True;
+    Exit;
+  end;
+  WaitResult := WaitForSingleObject(Handle, 10000);
+  CloseHandle(Handle);
+  Result := WaitResult = 0;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  ReadUpdateArguments;
+  Result := True;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if UpdateMode and not WaitForPreviousApplication then
+    Result := 'DSH A11y did not exit within ten seconds. Quit it from the system tray, then run the installer again.';
+end;
+
 function NormalizePath(const Path: string): string;
 begin
   Result := Lowercase(Path);

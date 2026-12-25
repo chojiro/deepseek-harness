@@ -28,6 +28,7 @@ export function DesktopChannelRow({ useChannel, select, t }:
   }, [select])
   const busy = pending !== undefined || state?.changing === true
   const channel = pending ?? state?.channel
+  if (state?.fixed === true) return null
   return <div className={css.row} role="group" aria-label={t('desktop.channel.title')}>
     <div className={css.rowText}>
       <div className={css.title}>{t('desktop.channel.title')}</div>

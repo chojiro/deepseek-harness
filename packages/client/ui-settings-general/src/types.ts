@@ -49,6 +49,8 @@ export interface DesktopChannelState {
   readonly channel: DesktopUpdateChannel | null
   readonly unlocked: boolean
   readonly changing: boolean
+  /** The product uses one fixed feed; hide the obsolete channel control. */
+  readonly fixed?: boolean
   readonly error?: 'read' | 'format' | 'channel' | 'cleanup'
 }
 
