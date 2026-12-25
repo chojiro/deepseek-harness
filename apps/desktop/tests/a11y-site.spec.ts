@@ -113,7 +113,7 @@ describe('DSH A11y public pages', () => {
     expect(page).toContain('All replies (the default)')
     expect(page).toContain('Final answer only')
     expect(page).toContain('Screen readers can use heading navigation')
-    expect(page).toContain('separately for each profile')
+    expect(page).toContain('until you change it again')
     expect(page).toContain('href="/dsh-a11y/guides/"')
     expect(page).toContain('How Work details affects it')
     expect(page).toContain('Compact, Standard or Detailed')

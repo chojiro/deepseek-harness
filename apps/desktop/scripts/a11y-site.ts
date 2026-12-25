@@ -335,10 +335,9 @@ export function renderScreenReaderGuide(githubUrl: string | undefined): string {
           <li><a href="${GUIDES}work-details/">Work details</a> controls how much of the working steps are shown.</li>
           <li><a href="${GUIDES}replies-after-collapse/">Replies after collapse</a> controls whether every assistant reply stays visible when a finished answer's working steps are collapsed.</li>
         </ul>
-        <p>The settings are saved separately for each profile.</p>
       </section>
       <section aria-labelledby="defaults">
-        <h2 id="defaults">Defaults for a new profile</h2>
+        <h2 id="defaults">Default choices</h2>
         <p>On DSH A11y Desktop, <strong>Work details</strong> starts on <strong>Standard</strong> and <strong>Replies after collapse</strong> starts on <strong>All replies</strong>. With these defaults, a finished answer starts with its working steps collapsed, while every assistant reply stays visible.</p>
         <p>If an earlier reply is hidden under <strong>Final answer only</strong>, expand <strong>Completed</strong> to make it available again.</p>
       </section>
@@ -378,7 +377,7 @@ export function renderWorkDetailsGuide(githubUrl: string | undefined): string {
       </section>
       <section aria-labelledby="unchanged">
         <h2 id="unchanged">What these choices do not change</h2>
-        <p>Changing Work details only changes what is shown; the conversation itself is unchanged. These preferences are saved separately for each profile.</p>
+        <p>Changing Work details only changes what is shown; the conversation itself is unchanged.</p>
       </section>
     </main>`
   return frame('Work details — DSH A11y guides',
@@ -402,7 +401,7 @@ export function renderRepliesAfterCollapseGuide(githubUrl: string | undefined): 
       <section aria-labelledby="all-replies">
         <h2 id="all-replies">All replies (the default)</h2>
         <p>All assistant replies stay visible. The <strong>Completed</strong> button hides only the working steps, such as reasoning and tool calls.</p>
-        <p>This is what DSH A11y uses when you have not chosen a setting, including on a new profile. Screen readers can use heading navigation to move between every visible assistant reply: each one has an <strong>Assistant message</strong> heading that is announced by the screen reader.</p>
+        <p>This is what DSH A11y uses when you have not changed the setting. Screen readers can use heading navigation to move between every visible assistant reply: each one has an <strong>Assistant message</strong> heading that is announced by the screen reader.</p>
       </section>
       <section aria-labelledby="final-answer">
         <h2 id="final-answer">Final answer only</h2>
@@ -410,8 +409,8 @@ export function renderRepliesAfterCollapseGuide(githubUrl: string | undefined): 
         <p>This makes the conversation shorter, but screen-reader heading navigation skips those hidden replies. To read an earlier reply, expand <strong>Completed</strong>; the reply and its heading become available again.</p>
       </section>
       <section aria-labelledby="saved">
-        <h2 id="saved">Does the choice carry over?</h2>
-        <p>No. DSH A11y saves this choice separately for each profile. Changing it in one profile does not change another.</p>
+        <h2 id="saved">Does it stay set?</h2>
+        <p>Yes. DSH A11y remembers your choice until you change it again.</p>
       </section>
       <section aria-labelledby="work-details">
         <h2 id="work-details">How Work details affects it</h2>
