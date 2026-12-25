@@ -24,5 +24,14 @@ export const DSH_A11Y_PUBLIC_GITHUB_URL = 'https://github.com/chojiro/deepseek-h
  * @returns The GitHub Release page that owns that version's notes and assets.
  */
 export function dshA11yReleaseNotesUrl(version: string): string {
-  return `${DSH_A11Y_PUBLIC_GITHUB_URL}/releases/tag/dsh-v${version}`
+  return `${DSH_A11Y_PUBLIC_GITHUB_URL}/releases/tag/${dshA11yReleaseTag(version)}`
+}
+
+/**
+ * GitHub Release tag for one DSH A11y version.
+ * @param version - Exact application version.
+ * @returns Tag used by the release-notes API and page URL.
+ */
+export function dshA11yReleaseTag(version: string): string {
+  return `dsh-v${version}`
 }

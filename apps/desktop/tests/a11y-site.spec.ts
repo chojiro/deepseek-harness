@@ -1,9 +1,17 @@
+import { JSDOM } from 'jsdom'
 import { describe, expect, it } from 'vitest'
 import type { DshA11yUpdatePayload } from '../src/updates/a11y/manifest.ts'
-import { renderA11yHome, renderA11yPlugins, renderSignetMemory, renderWorkspaceHistory } from '../scripts/a11y-site.ts'
+import { releaseNotesFragment } from '../scripts/a11y-release-notes.ts'
+import {
+  renderA11yHome,
+  renderA11yPlugins,
+  renderA11yReleaseNotes,
+  renderSignetMemory,
+  renderWorkspaceHistory,
+} from '../scripts/a11y-site.ts'
 
 const payload: DshA11yUpdatePayload = {
-  sequence: 2,
+  sequence: 1,
   action: 'update',
   version: '1.0.1',
   publishedAt: '2026-12-25T18:00:00.000Z',
@@ -12,22 +20,25 @@ const payload: DshA11yUpdatePayload = {
     platform: 'win32',
     architecture: 'x64',
     installer: 'inno-setup',
-    url: 'https://nicolingus.dk/dsh-a11y/releases/1.0.0/dsh-a11y-1.0.0-win-x64-unsigned.exe',
-    size: 369322002,
+    url: 'https://nicolingus.dk/dsh-a11y/releases/1.0.1/dsh-a11y-1.0.1-win-x64-unsigned.exe',
+    size: 369319851,
     sha256: 'a'.repeat(64),
   }],
 }
 
 describe('DSH A11y public pages', () => {
-  it('leads with the download and hides checksum detail behind an optional disclosure', () => {
+  it('shows the latest release download with no marketing filler', () => {
     const page = renderA11yHome(payload, undefined)
     expect(page).toContain('<h1>DSH A11y</h1>')
-    expect(page).toContain('Download for Windows')
-    expect(page).toContain('Download the Windows installer')
-    expect(page).toContain('Version 1.0.1')
-    expect(page).toContain('https://github.com/chojiro/deepseek-harness/releases/tag/dsh-v1.0.1')
-    expect(page).not.toContain('Updates without surprises')
+    expect(page).toContain('<h2 id="download">Download</h2>')
+    expect(page).toContain('Download version 1.0.1 for Windows')
+    expect(page).toContain('Version 1.0.1 for Windows x64')
+    expect(page).toContain('href="/dsh-a11y/release-notes/"')
+    expect(page).toContain('Release notes for 1.0.1')
     expect(page).toContain('<details>')
+    expect(page).not.toContain('A familiar tool')
+    expect(page).not.toContain('Install in three steps')
+    expect(page).not.toContain('Updates without surprises')
     expect(page).not.toContain('DSH A11y on GitHub')
     expect(page).toContain('DeepSeek Harness on GitHub')
   })
@@ -35,6 +46,48 @@ describe('DSH A11y public pages', () => {
   it('includes the GitHub link only when a public repository URL is supplied', () => {
     expect(renderA11yHome(payload, 'https://github.com/chojiro/deepseek-harness'))
       .toContain('DSH A11y on GitHub')
+  })
+
+  it('puts the latest version heading and older-releases link before release notes', () => {
+    const notes = '<h2>Changes</h2><p>Settings now shows the available version.</p>'
+    const page = renderA11yReleaseNotes(payload, notes, 'https://github.com/chojiro/deepseek-harness')
+    const heading = page.indexOf('<h1 id="release-heading">DSH A11y 1.0.1 release notes</h1>')
+    const older = page.indexOf('<a href="https://github.com/chojiro/deepseek-harness/releases">Older releases on GitHub</a>')
+    const body = page.indexOf(notes)
+    expect(heading).toBeGreaterThan(-1)
+    expect(older).toBeGreaterThan(heading)
+    expect(body).toBeGreaterThan(older)
+    expect(page).toContain('https://api.github.com/repos/chojiro/deepseek-harness/releases/latest')
+    expect(page).toContain("cache: 'no-store'")
+    expect(page).not.toContain('A familiar tool')
+    expect(page).not.toContain('Updates without surprises')
+  })
+
+  it('removes only GitHub’s repeated release title from the notes body', () => {
+    expect(releaseNotesFragment('<h1>DSH A11y 1.0.1</h1><h2>Changes</h2><p>Done.</p>'))
+      .toBe('<h2>Changes</h2><p>Done.</p>')
+  })
+
+  it('replaces the initial notes with GitHub’s latest release when the page opens', async () => {
+    const page = renderA11yReleaseNotes(payload, '<p>Current snapshot.</p>', undefined)
+    const dom = new JSDOM(page, {
+      runScripts: 'dangerously',
+      beforeParse(window) {
+        window.fetch = async () => new Response(JSON.stringify({
+          name: 'DSH A11y 2.0.0',
+          tag_name: 'dsh-v2.0.0',
+          html_url: 'https://github.com/chojiro/deepseek-harness/releases/tag/dsh-v2.0.0',
+          body_html: '<h1>DSH A11y 2.0.0</h1><h2>Changes</h2><p>Fresh notes.</p>',
+        }), { status: 200, headers: { 'content-type': 'application/json' } })
+      },
+    })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(dom.window.document.getElementById('release-heading')?.textContent)
+      .toBe('DSH A11y 2.0.0 release notes')
+    expect(dom.window.document.getElementById('release-notes')?.textContent).toContain('Fresh notes.')
+    expect(dom.window.document.getElementById('release-link')?.getAttribute('href'))
+      .toContain('/releases/tag/dsh-v2.0.0')
+    dom.window.close()
   })
 
   it('links each plugin heading to its own guide', () => {

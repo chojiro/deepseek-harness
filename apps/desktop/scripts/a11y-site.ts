@@ -1,11 +1,14 @@
 /** Static, accessible pages for the DSH A11y download site and its optional plugins. */
 import type { DshA11yUpdatePayload } from '../src/updates/a11y/manifest.ts'
-import { DSH_A11Y_UPDATE_PATH } from '../src/updates/a11y/config.ts'
+import { DSH_A11Y_PUBLIC_GITHUB_URL, DSH_A11Y_UPDATE_PATH } from '../src/updates/a11y/config.ts'
 
 const UPSTREAM = 'https://github.com/deepseek-ai/deepseek-harness'
 const ROOT = DSH_A11Y_UPDATE_PATH
 const PLUGINS = `${ROOT}plugins/`
 const FEED = `${ROOT}stable.json`
+const RELEASE_NOTES = `${ROOT}release-notes/`
+const RELEASES = `${DSH_A11Y_PUBLIC_GITHUB_URL}/releases`
+const LATEST_RELEASE_API = `https://api.github.com/repos/${new URL(DSH_A11Y_PUBLIC_GITHUB_URL).pathname.replace(/^\/+|\/+$/gu, '')}/releases/latest`
 
 /** Shared visual rules. The pages work without scripts and follow the Windows light/dark preference. */
 export const A11Y_SITE_CSS = `
@@ -55,6 +58,8 @@ h3 { margin: 0 0 .35rem; font-size: 1.15rem; }
 .button { display: inline-flex; min-height: 48px; align-items: center; border-radius: .45rem; padding: .65rem 1.15rem; background: var(--accent); color: var(--accent-ink); font-weight: 750; text-decoration: none; }
 .button:hover { filter: brightness(1.08); }
 .button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.release-notes { margin-top: .75rem; }
+.release-notes h2 { margin-top: 1.6rem; font-size: 1.3rem; }
 .meta { color: var(--muted); font-size: .93rem; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
 .card { border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); padding: 1.15rem; }
@@ -101,6 +106,7 @@ function frame(title: string, description: string, body: string, githubUrl: stri
       <nav aria-label="Main navigation">
         <ul>
           <li><a href="${ROOT}">Download</a></li>
+          <li><a href="${RELEASE_NOTES}">Release notes</a></li>
           <li><a href="${PLUGINS}">Plugins</a></li>
         </ul>
       </nav>
@@ -119,7 +125,7 @@ function frame(title: string, description: string, body: string, githubUrl: stri
 /**
  * Render the plain-language landing page for the currently offered release.
  * @param payload - Signed release information.
- * @param githubUrl - Public DSH A11y repository, supplied only after the repository is public.
+ * @param githubUrl - Public DSH A11y repository.
  * @returns A complete static page.
  */
 export function renderA11yHome(payload: DshA11yUpdatePayload, githubUrl: string | undefined): string {
@@ -128,34 +134,18 @@ export function renderA11yHome(payload: DshA11yUpdatePayload, githubUrl: string 
   const rollback = payload.action === 'rollback'
   const releaseNotesUrl = payload.releaseNotesUrl
   const size = Math.round(artifact.size / 1_000_000)
-  const intro = rollback
-    ? `Restore version ${escapeHtml(payload.version)} if the newer version caused a problem. Your conversations and settings stay in place.`
-    : 'DeepSeek Harness, made easier to use with a screen reader, keyboard, or enlarged text.'
   const body = `<main class="wrap">
       <p class="eyebrow">DeepSeek Harness for Windows</p>
       <h1>DSH A11y</h1>
-      <p class="lede">${intro}</p>
-      <div class="actions">
-        <a class="button" href="${escapeHtml(artifact.url)}" download>Download for Windows</a>
-        <a class="button secondary" href="${escapeHtml(releaseNotesUrl)}">What’s new in ${escapeHtml(payload.version)}</a>
-        <span class="meta">Version ${escapeHtml(payload.version)} · ${size} MB</span>
-      </div>
-      <section aria-labelledby="everyday">
-        <h2 id="everyday">A familiar tool, made easier</h2>
-        <p>DSH A11y keeps the power of DeepSeek Harness while paying attention to the parts that make everyday use smoother. It works with screen readers, the keyboard, and enlarged or high-contrast displays.</p>
-        <div class="grid">
-          <article class="card"><h3>Easier to follow</h3><p>Clearer headings, focus, and controls help you know where you are and what happens next.</p></article>
-          <article class="card"><h3>Your work stays</h3><p>Use your existing DSH setup, including conversations, settings, and sign-in. Nothing is moved into a separate account.</p></article>
-          <article class="card"><h3>Extras when you want them</h3><p>Optional plugins can add useful features, such as shared memory. See the <a href="${PLUGINS}">plugin guide</a>.</p></article>
+      <section aria-labelledby="download">
+        <h2 id="download">Download</h2>
+        ${rollback ? `<p class="notice">Restore version ${escapeHtml(payload.version)} if the newer version caused a problem. Your conversations and settings stay in place.</p>` : ''}
+        <p class="meta">Version ${escapeHtml(payload.version)} for Windows x64 · ${size} MB</p>
+        <div class="actions">
+          <a class="button" href="${escapeHtml(artifact.url)}" download>Download version ${escapeHtml(payload.version)} for Windows</a>
+          <a class="button secondary" href="${RELEASE_NOTES}">Release notes for ${escapeHtml(payload.version)}</a>
         </div>
-      </section>
-      <section aria-labelledby="install">
-        <h2 id="install">Install in three steps</h2>
-        <ol class="steps">
-          <li><a href="${escapeHtml(artifact.url)}" download>Download the Windows installer</a> above.</li>
-          <li>Open the downloaded file. This early build is not signed, so Windows may show a warning. Only continue if you downloaded it from this page.</li>
-          <li>Follow the installer, then open DSH A11y from the Start menu. It installs just for you and needs no administrator account.</li>
-        </ol>
+        <p class="notice">This installer is unsigned. Windows may show a warning. Only continue if you downloaded it from this page.</p>
       </section>
       <details>
         <summary>Technical details and checksum</summary>
@@ -165,6 +155,55 @@ export function renderA11yHome(payload: DshA11yUpdatePayload, githubUrl: string 
     </main>`
   const title = rollback ? `Restore DSH A11y version ${payload.version}` : 'DSH A11y downloads'
   return frame(title, 'Download DSH A11y for Windows.', body, githubUrl)
+}
+
+/**
+ * Render the latest release notes page. Its initial content is server-rendered from GitHub,
+ * and the script refreshes it from GitHub's latest release when the page opens.
+ * @param payload - Version and GitHub Release URL for the release currently in the feed.
+ * @param releaseNotesHtml - GitHub-rendered release body with its repeated title removed.
+ * @param githubUrl - Public DSH A11y repository.
+ * @returns A complete static page with live latest-release refresh.
+ */
+export function renderA11yReleaseNotes(
+  payload: Pick<DshA11yUpdatePayload, 'version' | 'releaseNotesUrl'>,
+  releaseNotesHtml: string,
+  githubUrl: string | undefined,
+): string {
+  const body = `<main class="wrap">
+      <h1 id="release-heading">DSH A11y ${escapeHtml(payload.version)} release notes</h1>
+      <p class="release-older"><a href="${RELEASES}">Older releases on GitHub</a></p>
+      <div id="release-notes" class="release-notes">${releaseNotesHtml}</div>
+      <p class="meta"><a id="release-link" href="${escapeHtml(payload.releaseNotesUrl)}">View this release on GitHub</a></p>
+      <p id="release-status" class="meta" role="status" aria-live="polite"></p>
+      <script>
+      (() => {
+        const heading = document.getElementById('release-heading')
+        const notes = document.getElementById('release-notes')
+        const link = document.getElementById('release-link')
+        const status = document.getElementById('release-status')
+        fetch('${LATEST_RELEASE_API}', {
+          headers: { Accept: 'application/vnd.github.html+json' },
+          cache: 'no-store',
+        }).then((response) => {
+          if (!response.ok) throw new Error(String(response.status))
+          return response.json()
+        }).then((release) => {
+          const name = (release.name || 'DSH A11y ' + String(release.tag_name || '').replace(/^dsh-v/u, '')).trim()
+          const parsed = new DOMParser().parseFromString(release.body_html || '', 'text/html')
+          const first = parsed.body.firstElementChild
+          if (first && first.tagName === 'H1') first.remove()
+          heading.textContent = name + ' release notes'
+          notes.replaceChildren(...Array.from(parsed.body.childNodes, (node) => document.importNode(node, true)))
+          if (release.html_url) link.href = release.html_url
+        }).catch(() => {
+          status.textContent = 'Could not refresh from GitHub. Showing the release notes from this page.'
+        })
+      })()
+      </script>
+    </main>`
+  return frame(`DSH A11y ${payload.version} release notes`,
+    `Release notes for DSH A11y ${payload.version}.`, body, githubUrl)
 }
 
 

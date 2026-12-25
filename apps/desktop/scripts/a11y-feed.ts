@@ -23,9 +23,11 @@ import {
   A11Y_SITE_CSS,
   renderA11yHome,
   renderA11yPlugins,
+  renderA11yReleaseNotes,
   renderSignetMemory,
   renderWorkspaceHistory,
 } from './a11y-site.ts'
+import { fetchA11yReleaseNotesHtml, releaseNotesFragment } from './a11y-release-notes.ts'
 
 const releaseRoot = `${DSH_A11Y_UPDATE_ORIGIN}${DSH_A11Y_UPDATE_PATH}`
 const remoteRoot = '/var/www/nicolingus.dk/dsh-a11y'
@@ -115,11 +117,14 @@ try {
   await mkdir(join(staging, 'releases', version), { recursive: true })
   await copyFile(installerPath, join(staging, 'releases', version, installerName))
   await writeFile(join(staging, 'stable.json'), signed)
+  const releaseNotesHtml = releaseNotesFragment(await fetchA11yReleaseNotesHtml(version))
   const rendered = renderA11yHome(payload, DSH_A11Y_PUBLIC_GITHUB_URL)
   await writeFile(join(staging, 'index.html'), rendered)
   await writeFile(join(staging, 'site.css'), A11Y_SITE_CSS)
   await mkdir(join(staging, 'plugins', 'workspace-history'), { recursive: true })
   await mkdir(join(staging, 'plugins', 'signet-memory'), { recursive: true })
+  await mkdir(join(staging, 'release-notes'), { recursive: true })
+  await writeFile(join(staging, 'release-notes', 'index.html'), renderA11yReleaseNotes(payload, releaseNotesHtml, DSH_A11Y_PUBLIC_GITHUB_URL))
   await writeFile(join(staging, 'plugins', 'index.html'), renderA11yPlugins(DSH_A11Y_PUBLIC_GITHUB_URL))
   await writeFile(join(staging, 'plugins', 'workspace-history', 'index.html'), renderWorkspaceHistory(DSH_A11Y_PUBLIC_GITHUB_URL))
   await writeFile(join(staging, 'plugins', 'signet-memory', 'index.html'), renderSignetMemory(DSH_A11Y_PUBLIC_GITHUB_URL))
@@ -154,6 +159,8 @@ else
 fi
 sudo install -o www-data -g www-data -m 0644 "$stage/index.html" "$root/index.html"
 sudo install -o www-data -g www-data -m 0644 "$stage/site.css" "$root/site.css"
+sudo install -d -o www-data -g www-data -m 0755 "$root/release-notes"
+sudo install -o www-data -g www-data -m 0644 "$stage/release-notes/index.html" "$root/release-notes/index.html"
 sudo install -d -o www-data -g www-data -m 0755 "$root/plugins" "$root/plugins/workspace-history" "$root/plugins/signet-memory"
 sudo install -o www-data -g www-data -m 0644 "$stage/plugins/index.html" "$root/plugins/index.html"
 sudo install -o www-data -g www-data -m 0644 "$stage/plugins/workspace-history/index.html" "$root/plugins/workspace-history/index.html"
