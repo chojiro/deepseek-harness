@@ -15,6 +15,7 @@ import {
   A11Y_SITE_CSS,
   renderA11yHome,
   renderA11yPlugins,
+  renderA11yReleaseRedirect,
   renderSignetMemory,
   renderWorkspaceHistory,
 } from './a11y-site.ts'
@@ -36,6 +37,8 @@ try {
   await mkdir(join(staging, 'plugins', 'signet-memory'), { recursive: true })
   const rendered = renderA11yHome(feed.payload, DSH_A11Y_PUBLIC_GITHUB_URL)
   await writeFile(join(staging, 'index.html'), rendered)
+  await mkdir(join(staging, 'releases', feed.payload.version), { recursive: true })
+  await writeFile(join(staging, 'releases', feed.payload.version, 'index.html'), renderA11yReleaseRedirect(feed.payload.version))
   await writeFile(join(staging, 'site.css'), A11Y_SITE_CSS)
   await writeFile(join(staging, 'plugins', 'index.html'), renderA11yPlugins(DSH_A11Y_PUBLIC_GITHUB_URL))
   await writeFile(join(staging, 'plugins', 'workspace-history', 'index.html'), renderWorkspaceHistory(DSH_A11Y_PUBLIC_GITHUB_URL))
@@ -58,6 +61,7 @@ sudo install -d -o www-data -g www-data -m 0755 "$root/plugins" "$root/plugins/w
 sudo install -o www-data -g www-data -m 0644 "$stage/plugins/index.html" "$root/plugins/index.html"
 sudo install -o www-data -g www-data -m 0644 "$stage/plugins/workspace-history/index.html" "$root/plugins/workspace-history/index.html"
 sudo install -o www-data -g www-data -m 0644 "$stage/plugins/signet-memory/index.html" "$root/plugins/signet-memory/index.html"
+sudo install -o www-data -g www-data -m 0644 "$stage/releases/${feed.payload.version}/index.html" "$root/releases/${feed.payload.version}/index.html"
 rm -rf "$stage"
 `
     const deployed = spawnSync('ssh', ['pi', 'bash', '-s'], { encoding: 'utf8', input: script })
