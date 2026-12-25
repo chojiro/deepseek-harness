@@ -73,6 +73,15 @@ function validateReleaseUrl(value: string, origin: string): string {
   return value
 }
 
+function validateReleaseNotesUrl(value: string): string {
+  let parsed: URL
+  try { parsed = new URL(value) } catch { throw new A11yUpdateManifestError('update feed: invalid release notes URL') }
+  if (parsed.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '') {
+    throw new A11yUpdateManifestError('update feed: release notes URL must use HTTPS')
+  }
+  return value
+}
+
 /**
  * Parse and validate a feed payload without verifying its publisher.
  * @param value - Untrusted payload object.
@@ -93,7 +102,7 @@ export function parseA11yUpdatePayload(value: unknown, origin: string): DshA11yU
     seen.add(target)
     validateReleaseUrl(artifact.url, origin)
   }
-  validateReleaseUrl(parsed.data.releaseNotesUrl, origin)
+  validateReleaseNotesUrl(parsed.data.releaseNotesUrl)
   return parsed.data
 }
 
