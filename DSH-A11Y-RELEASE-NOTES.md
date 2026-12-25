@@ -23,7 +23,7 @@ File: `dsh-a11y-1.0.1-win-x64-unsigned.exe`
 06eeed8c40bbce900367cec12d70aeeb75df3f2eb8f90c6308e5fc48f9355bca  dsh-a11y-1.0.1-win-x64-unsigned.exe
 ```
 
-Size: 369,319,686 bytes. The installer is built from the unsigned Desktop payload by the fork-owned Inno Setup script in `apps/desktop/installer-inno`. Windows reports it as NotSigned. It does not contain plugin archives, Signet, or plugin dependency payloads. The desktop shell and its bundled DSH runtime both report 1.0.1. The published page and signed feed match this size and SHA-256.
+Size: 369,319,851 bytes. The installer is built from the unsigned Desktop payload by the fork-owned Inno Setup script in `apps/desktop/installer-inno`. Windows reports it as NotSigned. It does not contain plugin archives, Signet, or plugin dependency payloads. The desktop shell and its bundled DSH runtime both report 1.0.1. The published page and signed feed match this size and SHA-256.
 
 ## Qualification status
 

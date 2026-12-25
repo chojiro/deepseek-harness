@@ -1,6 +1,6 @@
 /** Static, accessible pages for the DSH A11y download site and its optional plugins. */
 import type { DshA11yUpdatePayload } from '../src/updates/a11y/manifest.ts'
-import { DSH_A11Y_UPDATE_PATH, dshA11yReleaseNotesUrl } from '../src/updates/a11y/config.ts'
+import { DSH_A11Y_UPDATE_PATH } from '../src/updates/a11y/config.ts'
 
 const UPSTREAM = 'https://github.com/deepseek-ai/deepseek-harness'
 const ROOT = DSH_A11Y_UPDATE_PATH
@@ -126,7 +126,7 @@ export function renderA11yHome(payload: DshA11yUpdatePayload, githubUrl: string 
   const artifact = payload.artifacts.find(item => item.platform === 'win32' && item.architecture === 'x64') ?? payload.artifacts[0]
   if (artifact === undefined) throw new Error('a download page needs a Windows artifact')
   const rollback = payload.action === 'rollback'
-  const releaseNotesUrl = dshA11yReleaseNotesUrl(payload.version)
+  const releaseNotesUrl = payload.releaseNotesUrl
   const size = Math.round(artifact.size / 1_000_000)
   const intro = rollback
     ? `Restore version ${escapeHtml(payload.version)} if the newer version caused a problem. Your conversations and settings stay in place.`
@@ -167,11 +167,6 @@ export function renderA11yHome(payload: DshA11yUpdatePayload, githubUrl: string 
   return frame(title, 'Download DSH A11y for Windows.', body, githubUrl)
 }
 
-/** Render a redirect page for an older self-hosted release-notes URL. */
-export function renderA11yReleaseRedirect(version: string): string {
-  const target = dshA11yReleaseNotesUrl(version)
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${escapeHtml(target)}"><title>DSH A11y ${escapeHtml(version)} release notes</title></head><body><p><a href="${escapeHtml(target)}">Read the DSH A11y ${escapeHtml(version)} release notes on GitHub</a></p></body></html>\n`
-}
 
 const PLUGIN_INSTALL = `<section aria-labelledby="install-plugin">
         <h2 id="install-plugin">How to add a plugin</h2>

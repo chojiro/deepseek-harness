@@ -17,12 +17,12 @@ import {
   DSH_A11Y_UPDATE_PATH,
   DSH_A11Y_UPDATE_PUBLIC_KEY,
   DSH_A11Y_PUBLIC_GITHUB_URL,
+  dshA11yReleaseNotesUrl,
 } from '../src/updates/a11y/config.ts'
 import {
   A11Y_SITE_CSS,
   renderA11yHome,
   renderA11yPlugins,
-  renderA11yReleaseRedirect,
   renderSignetMemory,
   renderWorkspaceHistory,
 } from './a11y-site.ts'
@@ -90,7 +90,7 @@ const payload: DshA11yUpdatePayload = fromVersions === undefined
   ? {
     sequence, action: 'update', version,
     publishedAt: new Date().toISOString(),
-    releaseNotesUrl: `${releaseRoot}releases/${version}/`,
+    releaseNotesUrl: dshA11yReleaseNotesUrl(version),
     artifacts: [{
       platform: 'win32', architecture: 'x64', installer: 'inno-setup',
       url: `${releaseRoot}releases/${version}/${installerName}`,
@@ -100,7 +100,7 @@ const payload: DshA11yUpdatePayload = fromVersions === undefined
   : {
     sequence, action: 'rollback', version, fromVersions,
     publishedAt: new Date().toISOString(),
-    releaseNotesUrl: `${releaseRoot}releases/${version}/`,
+    releaseNotesUrl: dshA11yReleaseNotesUrl(version),
     artifacts: [{
       platform: 'win32', architecture: 'x64', installer: 'inno-setup',
       url: `${releaseRoot}releases/${version}/${installerName}`,
@@ -123,7 +123,6 @@ try {
   await writeFile(join(staging, 'plugins', 'index.html'), renderA11yPlugins(DSH_A11Y_PUBLIC_GITHUB_URL))
   await writeFile(join(staging, 'plugins', 'workspace-history', 'index.html'), renderWorkspaceHistory(DSH_A11Y_PUBLIC_GITHUB_URL))
   await writeFile(join(staging, 'plugins', 'signet-memory', 'index.html'), renderSignetMemory(DSH_A11Y_PUBLIC_GITHUB_URL))
-  await writeFile(join(staging, 'releases', version, 'index.html'), renderA11yReleaseRedirect(version))
   if (!args.values.deploy) {
     console.log(`Prepared ${staging}`)
     console.log(`version=${version} sequence=${sequence} sha256=${installerHash}`)
