@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { DshA11yUpdatePayload } from '../src/updates/a11y/manifest.ts'
 import { releaseNotesFragment } from '../scripts/a11y-release-notes.ts'
 import {
+  renderA11yDownloads,
   renderA11yHome,
   renderA11yPlugins,
   renderA11yReleaseNotes,
@@ -27,20 +28,41 @@ const payload: DshA11yUpdatePayload = {
 }
 
 describe('DSH A11y public pages', () => {
-  it('shows the latest release download with no marketing filler', () => {
+  it('explains the fork and links the latest version without embedding the download', () => {
     const page = renderA11yHome(payload, undefined)
     expect(page).toContain('<h1>DSH A11y</h1>')
-    expect(page).toContain('<h2 id="download">Download</h2>')
-    expect(page).toContain('Download version 1.0.1 for Windows')
-    expect(page).toContain('Version 1.0.1 for Windows x64')
+    expect(page).toContain('<h2 id="about">What this is</h2>')
+    expect(page).toContain('DeepSeek Harness is an app for working with AI agents.')
+    expect(page).toContain('Compared with the original')
+    expect(page).toContain('screen readers')
+    expect(page).toContain('signed updater')
+    expect(page).toContain('<h2 id="latest">Latest version</h2>')
+    expect(page).toContain('<strong>1.0.1</strong> for Windows x64')
+    expect(page).toContain('href="/dsh-a11y/downloads/"')
     expect(page).toContain('href="/dsh-a11y/release-notes/"')
-    expect(page).toContain('Release notes for 1.0.1')
-    expect(page).toContain('<details>')
+    expect(page).toContain('<h2 id="install">Install in three steps</h2>')
+    expect(page).toContain('<h2 id="plugins">Plugins</h2>')
+    expect(page).not.toContain(payload.artifacts[0]!.url)
     expect(page).not.toContain('A familiar tool')
-    expect(page).not.toContain('Install in three steps')
+    expect(page).not.toContain('made easier')
+    expect(page).not.toContain('smoother')
+    expect(page).not.toContain('Easier to follow')
+    expect(page).not.toContain('Your work stays')
+    expect(page).not.toContain('Extras when you want them')
     expect(page).not.toContain('Updates without surprises')
     expect(page).not.toContain('DSH A11y on GitHub')
     expect(page).toContain('DeepSeek Harness on GitHub')
+  })
+
+  it('puts the latest installer and checksum on the Downloads page', () => {
+    const page = renderA11yDownloads(payload, undefined)
+    expect(page).toContain('<h1>Downloads</h1>')
+    expect(page).toContain('Download version 1.0.1 for Windows')
+    expect(page).toContain('Version 1.0.1 for Windows x64')
+    expect(page).toContain(payload.artifacts[0]!.url)
+    expect(page).toContain(payload.artifacts[0]!.sha256)
+    expect(page).toContain('Release notes for 1.0.1')
+    expect(page).toContain('<details>')
   })
 
   it('includes the GitHub link only when a public repository URL is supplied', () => {
@@ -111,9 +133,9 @@ describe('DSH A11y public pages', () => {
       releaseNotesUrl: 'https://github.com/chojiro/deepseek-harness/releases/tag/dsh-v2.4.0',
       artifacts: [{ ...payload.artifacts[0]!, url: 'https://nicolingus.dk/dsh-a11y/releases/2.4.0/new-installer.exe' }],
     }
-    const page = renderA11yHome(changed, undefined)
+    const page = renderA11yDownloads(changed, undefined)
     expect(page).toContain('https://nicolingus.dk/dsh-a11y/releases/2.4.0/new-installer.exe')
-    expect(page).not.toContain('/releases/1.0.0/')
+    expect(page).not.toContain(payload.artifacts[0]!.url)
     expect(page).toContain('Version 2.4.0')
   })
 })

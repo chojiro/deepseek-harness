@@ -13,6 +13,7 @@ import {
 import { verifyA11yUpdateFeed } from '../src/updates/a11y/manifest.ts'
 import {
   A11Y_SITE_CSS,
+  renderA11yDownloads,
   renderA11yHome,
   renderA11yPlugins,
   renderA11yReleaseNotes,
@@ -38,9 +39,11 @@ try {
   await mkdir(join(staging, 'plugins', 'workspace-history'), { recursive: true })
   await mkdir(join(staging, 'plugins', 'signet-memory'), { recursive: true })
   await mkdir(join(staging, 'release-notes'), { recursive: true })
+  await mkdir(join(staging, 'downloads'), { recursive: true })
   const rendered = renderA11yHome(feed.payload, DSH_A11Y_PUBLIC_GITHUB_URL)
   await writeFile(join(staging, 'index.html'), rendered)
   await writeFile(join(staging, 'site.css'), A11Y_SITE_CSS)
+  await writeFile(join(staging, 'downloads', 'index.html'), renderA11yDownloads(feed.payload, DSH_A11Y_PUBLIC_GITHUB_URL))
   await writeFile(join(staging, 'release-notes', 'index.html'), renderA11yReleaseNotes(feed.payload, releaseNotesHtml, DSH_A11Y_PUBLIC_GITHUB_URL))
   await writeFile(join(staging, 'plugins', 'index.html'), renderA11yPlugins(DSH_A11Y_PUBLIC_GITHUB_URL))
   await writeFile(join(staging, 'plugins', 'workspace-history', 'index.html'), renderWorkspaceHistory(DSH_A11Y_PUBLIC_GITHUB_URL))
@@ -59,6 +62,8 @@ root='${remoteRoot}'
 stage='${remoteStage}'
 sudo install -o www-data -g www-data -m 0644 "$stage/index.html" "$root/index.html"
 sudo install -o www-data -g www-data -m 0644 "$stage/site.css" "$root/site.css"
+sudo install -d -o www-data -g www-data -m 0755 "$root/downloads"
+sudo install -o www-data -g www-data -m 0644 "$stage/downloads/index.html" "$root/downloads/index.html"
 sudo install -d -o www-data -g www-data -m 0755 "$root/release-notes"
 sudo install -o www-data -g www-data -m 0644 "$stage/release-notes/index.html" "$root/release-notes/index.html"
 sudo install -d -o www-data -g www-data -m 0755 "$root/plugins" "$root/plugins/workspace-history" "$root/plugins/signet-memory"

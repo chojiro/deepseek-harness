@@ -4,6 +4,7 @@ import { DSH_A11Y_PUBLIC_GITHUB_URL, DSH_A11Y_UPDATE_PATH } from '../src/updates
 
 const UPSTREAM = 'https://github.com/deepseek-ai/deepseek-harness'
 const ROOT = DSH_A11Y_UPDATE_PATH
+const DOWNLOADS = `${ROOT}downloads/`
 const PLUGINS = `${ROOT}plugins/`
 const FEED = `${ROOT}stable.json`
 const RELEASE_NOTES = `${ROOT}release-notes/`
@@ -105,7 +106,8 @@ function frame(title: string, description: string, body: string, githubUrl: stri
       <a class="brand" href="${ROOT}">DSH A11y</a>
       <nav aria-label="Main navigation">
         <ul>
-          <li><a href="${ROOT}">Download</a></li>
+          <li><a href="${ROOT}">Home</a></li>
+          <li><a href="${DOWNLOADS}">Downloads</a></li>
           <li><a href="${RELEASE_NOTES}">Release notes</a></li>
           <li><a href="${PLUGINS}">Plugins</a></li>
         </ul>
@@ -123,37 +125,72 @@ function frame(title: string, description: string, body: string, githubUrl: stri
 }
 
 /**
- * Render the plain-language landing page for the currently offered release.
+ * Render the main DSH A11y site: what differs from DeepSeek Harness, the latest
+ * version links, plugin guidance and install steps.
  * @param payload - Signed release information.
  * @param githubUrl - Public DSH A11y repository.
  * @returns A complete static page.
  */
 export function renderA11yHome(payload: DshA11yUpdatePayload, githubUrl: string | undefined): string {
+  const body = `<main class="wrap">
+      <p class="eyebrow">DeepSeek Harness for Windows</p>
+      <h1>DSH A11y</h1>
+      <section aria-labelledby="about">
+        <h2 id="about">What this is</h2>
+        <p>DeepSeek Harness is an app for working with AI agents. DSH A11y is an unofficial Windows build of DeepSeek Harness with accessibility changes.</p>
+        <p>Compared with the original, the conversation list exposes item names and selection state to screen readers, user and assistant messages use headings, and keyboard focus follows the selected conversation-list item. DSH A11y also includes its own installer, signed updater and plugin setup.</p>
+        <p>DeepSeek does not maintain, sponsor or endorse this fork.</p>
+      </section>
+      <section aria-labelledby="latest">
+        <h2 id="latest">Latest version</h2>
+        <p><strong>${escapeHtml(payload.version)}</strong> for Windows x64</p>
+        <p><a href="${DOWNLOADS}">Downloads</a> · <a href="${RELEASE_NOTES}">Release notes</a></p>
+      </section>
+      <section aria-labelledby="plugins">
+        <h2 id="plugins">Plugins</h2>
+        <p>The catalogue includes Agent workspace history and Shared memory (Signet). See the <a href="${PLUGINS}">plugin guide</a> for what each plugin does and how to set it up.</p>
+      </section>
+      <section aria-labelledby="install">
+        <h2 id="install">Install in three steps</h2>
+        <ol class="steps">
+          <li>Open <a href="${DOWNLOADS}">Downloads</a> and get the Windows installer.</li>
+          <li>Open the downloaded file. This build is not signed, so Windows may show a warning. Only continue if you downloaded it from the DSH A11y Downloads page.</li>
+          <li>Follow the installer, then open DSH A11y from the Start menu. It installs for your user account and needs no administrator account.</li>
+        </ol>
+      </section>
+    </main>`
+  return frame('DSH A11y', 'DSH A11y is a Windows build of DeepSeek Harness with accessibility changes.', body, githubUrl)
+}
+
+/**
+ * Render the downloads page for the currently offered release.
+ * @param payload - Signed release information.
+ * @param githubUrl - Public DSH A11y repository.
+ * @returns A complete static page.
+ */
+export function renderA11yDownloads(payload: DshA11yUpdatePayload, githubUrl: string | undefined): string {
   const artifact = payload.artifacts.find(item => item.platform === 'win32' && item.architecture === 'x64') ?? payload.artifacts[0]
-  if (artifact === undefined) throw new Error('a download page needs a Windows artifact')
+  if (artifact === undefined) throw new Error('a downloads page needs a Windows artifact')
   const rollback = payload.action === 'rollback'
   const releaseNotesUrl = payload.releaseNotesUrl
   const size = Math.round(artifact.size / 1_000_000)
   const body = `<main class="wrap">
-      <p class="eyebrow">DeepSeek Harness for Windows</p>
-      <h1>DSH A11y</h1>
-      <section aria-labelledby="download">
-        <h2 id="download">Download</h2>
-        ${rollback ? `<p class="notice">Restore version ${escapeHtml(payload.version)} if the newer version caused a problem. Your conversations and settings stay in place.</p>` : ''}
-        <p class="meta">Version ${escapeHtml(payload.version)} for Windows x64 · ${size} MB</p>
-        <div class="actions">
-          <a class="button" href="${escapeHtml(artifact.url)}" download>Download version ${escapeHtml(payload.version)} for Windows</a>
-          <a class="button secondary" href="${RELEASE_NOTES}">Release notes for ${escapeHtml(payload.version)}</a>
-        </div>
-        <p class="notice">This installer is unsigned. Windows may show a warning. Only continue if you downloaded it from this page.</p>
-      </section>
+      <p class="eyebrow">DSH A11y for Windows</p>
+      <h1>Downloads</h1>
+      ${rollback ? `<p class="notice">Restore version ${escapeHtml(payload.version)} if the newer version caused a problem. Your conversations and settings stay in place.</p>` : ''}
+      <p class="meta">Version ${escapeHtml(payload.version)} for Windows x64 · ${size} MB</p>
+      <div class="actions">
+        <a class="button" href="${escapeHtml(artifact.url)}" download>Download version ${escapeHtml(payload.version)} for Windows</a>
+        <a class="button secondary" href="${RELEASE_NOTES}">Release notes for ${escapeHtml(payload.version)}</a>
+      </div>
+      <p class="notice">This installer is unsigned. Windows may show a warning. Only continue if you downloaded it from this page.</p>
       <details>
         <summary>Technical details and checksum</summary>
         <p>Installer: <code>${escapeHtml(artifact.url.split('/').pop() ?? '')}</code><br>Size: ${artifact.size.toLocaleString('en-US')} bytes<br>SHA-256: <code>${escapeHtml(artifact.sha256)}</code></p>
         <p><a href="${FEED}">Update information</a> · <a href="${escapeHtml(releaseNotesUrl)}">Release notes on GitHub</a></p>
       </details>
     </main>`
-  const title = rollback ? `Restore DSH A11y version ${payload.version}` : 'DSH A11y downloads'
+  const title = rollback ? `Restore DSH A11y version ${payload.version}` : 'Downloads — DSH A11y'
   return frame(title, 'Download DSH A11y for Windows.', body, githubUrl)
 }
 
