@@ -12,7 +12,7 @@ import type {
 import { isGitMarketIndexSourceAddress } from '@deepseek-ai/dsh-plugin-market-index/source'
 import type { DiscoverFace, DiscoverState, ListingFailure, ListingState, SourceFailure } from './market-store.ts'
 import {
-  displayDeclarations, indexLabel, indexMenuItems, presentedVersion, sourceFacts, withText,
+  displayDeclarations, formatDownloadSize, indexLabel, indexMenuItems, presentedVersion, sourceFacts, withText,
   type DiscoverQuery, type DisplayDeclaration, type SourceFact,
 } from './presentation.ts'
 import { PluginDetailSection } from './PluginDetailSection.tsx'
@@ -43,6 +43,8 @@ const FACT_KEYS = {
   repository: 'factRepository',
   commit: 'factCommit',
   directory: 'factDirectory',
+  archive: 'factArchive',
+  sha256: 'factSha256',
 } as const satisfies Record<SourceFact['kind'], string>
 
 function MarketIcon({ src, size }: { readonly src: string | undefined; readonly size: number }): ReactNode {
@@ -173,6 +175,9 @@ function EntryCard({ entry, t, face, language, labels, onOpen, onInstall, onUpda
             ? t('entryMeta', { version: version.version, date })
             : t('entryMetaAuthor', { version: version.version, author: entry.author, date })}
         </span>
+        {version.source.type === 'archive' ? (
+          <span className={css.meta}>{t('downloadSize', { size: formatDownloadSize(version.source.sizeBytes, language) })}</span>
+        ) : null}
       </div>
       <div className={css.cardEnd}>
         <EntryAction entry={entry} title={title} t={t} onInstall={onInstall} onUpdate={onUpdate} onOpenInstalled={onOpenInstalled} />
@@ -213,6 +218,9 @@ function VersionRow({ entry, version, title, t, language, onInstall, onUpdate }:
               ? t('exempted')
               : t('incompatible', { runtime: compatibility.runtimeVersion, range: Object.values(compatibility.requirements).join(' ') })}
         </span>
+        {version.source.type === 'archive' ? (
+          <span className={css.meta}>{t('downloadSize', { size: formatDownloadSize(version.source.sizeBytes, language) })}</span>
+        ) : null}
       </div>
       {accepted && version.update ? (
         <Button variant="ghost" size="sm" aria-label={t('updateTitle', { name: title, version: version.version })}
@@ -310,6 +318,9 @@ function EntryDetail({ entry, listing, t, face, hooks, language, onBack, onInsta
               </dd>
             </div>
           )}
+          {version.source.type === 'archive' ? (
+            <div><dt>{t('factDownload')}</dt><dd>{formatDownloadSize(version.source.sizeBytes, language)}</dd></div>
+          ) : null}
           {sourceFacts(entry.name, version).map(fact => (
             <div key={fact.kind}><dt>{t(FACT_KEYS[fact.kind])}</dt><dd><code>{fact.value}</code></dd></div>
           ))}
@@ -410,22 +421,24 @@ function SourcesDialog({ state, t, face }: {
   )
 }
 
-function ConfirmDialog({ choice, t, face, onCancel, onConfirm }: {
+function ConfirmDialog({ choice, t, face, language, onCancel, onConfirm }: {
   readonly choice: InstallChoice | null
   readonly t: Translate
   readonly face: DiscoverActions
+  readonly language: string
   readonly onCancel: () => void
   readonly onConfirm: (choice: InstallChoice) => void
 }): ReactNode {
   if (choice === null) return null
-  return <ConfirmBody choice={choice} t={t} face={face} onCancel={onCancel} onConfirm={onConfirm} />
+  return <ConfirmBody choice={choice} t={t} face={face} language={language} onCancel={onCancel} onConfirm={onConfirm} />
 }
 
 /** The confirmation of one chosen version and title; the click handler reads the choice as a constant. */
-function ConfirmBody({ choice, t, face, onCancel, onConfirm }: {
+function ConfirmBody({ choice, t, face, language, onCancel, onConfirm }: {
   readonly choice: InstallChoice
   readonly t: Translate
   readonly face: DiscoverActions
+  readonly language: string
   readonly onCancel: () => void
   readonly onConfirm: (choice: InstallChoice) => void
 }) {
@@ -450,6 +463,9 @@ function ConfirmBody({ choice, t, face, onCancel, onConfirm }: {
         </div>
         <dl className={css.facts}>
           {entry.author === undefined ? null : <div><dt>{t('factAuthor')}</dt><dd>{entry.author}</dd></div>}
+          {version.source.type === 'archive' ? (
+            <div><dt>{t('factDownload')}</dt><dd>{formatDownloadSize(version.source.sizeBytes, language)}</dd></div>
+          ) : null}
           {sourceFacts(entry.name, version).map(fact => (
             <div key={fact.kind}><dt>{t(FACT_KEYS[fact.kind])}</dt><dd><code>{fact.value}</code></dd></div>
           ))}
@@ -814,7 +830,7 @@ export function DiscoverSection(props: DiscoverSectionProps): ReactNode {
     <div className={css.section} data-plugin-tab="discover">
       {body}
       <SourcesDialog state={state} t={t} face={face} />
-      <ConfirmDialog choice={confirming} t={t} face={face} onCancel={cancelInstall}
+      <ConfirmDialog choice={confirming} t={t} face={face} language={language} onCancel={cancelInstall}
         onConfirm={confirmInstall} />
     </div>
   )

@@ -16,6 +16,13 @@ class StubPluginManager extends Service {
   listVersionExemptions() { return { exemptions: {}, warnings: [] } }
 }
 
+it('starts with the generic and fork catalogs in that order', () => {
+  expect(PluginMarket.Config({}).indexes.get()).toEqual([
+    'https://chojiro.github.io/dsh-plugin-index/index.json',
+    'https://chojiro.github.io/dsh-plugin-index/fork/index.json',
+  ])
+})
+
 it('saves index sources without remounting, announces them, and restores them at restart', async () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-plugin-market-configuration-')))
   let ctx: Awaited<ReturnType<typeof boot>> | undefined

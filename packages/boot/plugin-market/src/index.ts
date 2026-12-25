@@ -112,7 +112,10 @@ export default class PluginMarket extends TypertRemoteService {
 
   static Config = z.object({
     indexes: z.array(z.string().pattern(/^(?:https?|git\+(?:https|ssh)):\/\/\S+$/u))
-      .default(['https://chojiro.github.io/dsh-plugin-index/fork/index.json']).volatile(),
+      .default([
+        'https://chojiro.github.io/dsh-plugin-index/index.json',
+        'https://chojiro.github.io/dsh-plugin-index/fork/index.json',
+      ]).volatile(),
     fetchTimeoutMs: z.natural().min(1).max(MAX_TIMER_DELAY_MS).default(15000),
     maxBytes: z.natural().min(1).default(128 * 1024 * 1024),
     cacheTtlMs: z.natural().default(600000),
@@ -308,7 +311,7 @@ export default class PluginMarket extends TypertRemoteService {
       // A repository that names the source directory itself adds nothing to the source.
       if (repository?.url === ref.url && repository.directory === dir) repository = undefined
       location = { files: repositoryFiles(ref, source.commit, this.detailRepositoryOptions()), dir, repository }
-    } else if (source.registry === undefined || PUBLIC_REGISTRIES.has(new URL(source.registry).host)) {
+    } else if (source.type === 'npm' && (source.registry === undefined || PUBLIC_REGISTRIES.has(new URL(source.registry).host))) {
       location = this.npmLocation(name, version, repository ?? 'manifest', options?.npmFileSources ?? [])
     } else {
       location = { dir: '', repository }

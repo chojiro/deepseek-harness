@@ -1,6 +1,8 @@
-# DeepSeek Harness
+# DSH A11y
 
 [English](README.md) | 中文
+
+DSH A11y 是 DeepSeek Harness 的非官方、以无障碍为重点的 fork。Windows 安装程序、插件设置、支持方式和本 fork 的限制见 [DSH A11y](DSH-A11Y.md)。以下内容介绍本 fork 所基于的上游项目。
 
 DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的开源 agent harness（智能体框架）。
 
@@ -44,9 +46,9 @@ pnpm dsh web
 
 `pnpm run build` 会准备仓库产物。`pnpm dsh web` 会直接使用这些已构建产物，不会重新构建。
 
-## 社区与支持
+## 上游社区
 
-- 通过 [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions) 提交反馈或 bug 报告。
+- 请通过[本 fork 的 issue 区](https://github.com/chojiro/deepseek-harness/issues)报告 DSH A11y 的问题；上游 DSH 的反馈请提交至 [DeepSeek Harness Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions)。
 - 为你的插件仓库添加 [`dsh-plugin`](https://github.com/topics/dsh-plugin) 话题，便于被发现。
 - 欢迎加入 DeepSeek Harness 企微群！扫描下方二维码填写入群问卷，小助手会定期发送入群邀请。
 

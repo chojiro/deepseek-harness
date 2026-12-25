@@ -707,6 +707,29 @@ describe('PluginManagerController', () => {
     expect(state().install.open).toBe(false)
   })
 
+  it('forwards an archive pin only with its matching tarball spec', async () => {
+    const url = 'https://cdn.example/dsh-archive-1.0.0.tgz'
+    const archive = { url, sizeBytes: 12345, sha256: 'ab'.repeat(32) }
+    const inspected = { status: 'accepted' as const, kind: 'tarball' as const, bundle: null, registry: null, host: 'cdn.example' }
+    const first = bench({ inspect: vi.fn(() => Promise.resolve(ok(inspected))) })
+    await first.controller.load()
+    first.face.installFrom({ spec: url, archive, title: 'Archive', version: '1.0.0' })
+    await vi.waitFor(() => { expect(first.plugins.installBundle).toHaveBeenCalledOnce() })
+    expect(first.plugins.installBundle).toHaveBeenCalledWith(url, expect.objectContaining({
+      enabled: false, requestId: expect.any(String), registry: null, archive,
+    }))
+
+    const other = 'https://cdn.example/other-1.0.0.tgz'
+    const second = bench({ inspect: vi.fn(() => Promise.resolve(ok({ ...inspected, host: 'cdn.example' }))) })
+    await second.controller.load()
+    second.face.installFrom({ spec: other, archive, title: 'Other', version: '1.0.0' })
+    await vi.waitFor(() => { expect(second.plugins.installBundle).toHaveBeenCalledOnce() })
+    expect(second.plugins.installBundle).toHaveBeenCalledWith(other, expect.objectContaining({
+      enabled: false, requestId: expect.any(String), registry: null,
+    }))
+    expect(second.plugins.installBundle).not.toHaveBeenCalledWith(other, expect.objectContaining({ archive }))
+  })
+
   it('refuses a spec the list already shows without asking the Host, and words what the Host refused', async () => {
     const shipped: BundleInfo = { ...BUNDLE, name: '@deepseek-ai/dsh-official', installed: false, official: true, availability: 'installation', optional: true, removable: false }
     const { plugins, face, state, controller } = bench({

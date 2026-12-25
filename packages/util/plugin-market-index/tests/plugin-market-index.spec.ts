@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { MarketIndexError, marketInstallTarget, parseMarketIndex } from '../src/index.ts'
+import { MAX_ARCHIVE_BYTES, MarketIndexError, marketInstallTarget, parseMarketIndex } from '../src/index.ts'
 
 const INDEX_URL = 'https://market.example/dsh/index.json'
 const COMMIT = '3f9c2e1d8a4b6c0e7f1a2b3c4d5e6f708192a3b4'
+const ARCHIVE_URL = 'https://cdn.example/dsh-foo-1.2.3.tgz'
+const ARCHIVE_SHA256 = '5a'.repeat(32)
 
 function npmVersion(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return { version: '1.2.3', publishTimestamp: 1790476800, source: { type: 'npm' }, ...overrides }
+}
+
+function archiveVersion(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return npmVersion({
+    source: { type: 'archive', url: ARCHIVE_URL, sizeBytes: 12345, sha256: ARCHIVE_SHA256 },
+    ...overrides,
+  })
 }
 
 function entry(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -165,6 +174,18 @@ describe('parseMarketIndex', () => {
     expect(plugin?.versions[0]?.source).toEqual({ type: 'git', url: 'https://github.com/o/r.git', commit: COMMIT })
   })
 
+  it('accepts an immutable archive source with exact size and SHA-256', () => {
+    const [plugin] = parseMarketIndex(document({ plugins: [entry({ versions: [archiveVersion()] })] }), INDEX_URL).plugins
+    expect(plugin?.versions[0]?.source).toEqual({
+      type: 'archive', url: ARCHIVE_URL, sizeBytes: 12345, sha256: ARCHIVE_SHA256,
+    })
+    expect(parseMarketIndex(document({
+      plugins: [entry({ versions: [archiveVersion({
+        source: { type: 'archive', url: 'https://cdn.example/dsh-foo-1.2.3.tar.gz', sizeBytes: MAX_ARCHIVE_BYTES, sha256: ARCHIVE_SHA256 },
+      })] })],
+    }), INDEX_URL).plugins[0]?.versions[0]?.source).toMatchObject({ sizeBytes: MAX_ARCHIVE_BYTES })
+  })
+
   it('accepts an index without metadata or plugins', () => {
     expect(parseMarketIndex({ format: 1, title: 'Empty', plugins: [] }, INDEX_URL)).toEqual({
       format: 1, title: 'Empty', metadata: { categories: {}, labels: {}, sortKeys: {} }, plugins: [],
@@ -236,7 +257,7 @@ describe('parseMarketIndex', () => {
   it('rejects malformed sources', () => {
     const at = '$.plugins[0].versions[0].source'
     const npm = (fields: Record<string, unknown>): string => versionRejection({ source: { type: 'npm', ...fields } })
-    expect(versionRejection({ source: { type: 'tarball' } })).toBe(`${at}.type must be "npm" or "git"`)
+    expect(versionRejection({ source: { type: 'tarball' } })).toBe(`${at}.type must be "npm", "git", or "archive"`)
     expect(npm({ registry: 'not a url' })).toBe(`${at}.registry must be an absolute URL`)
     expect(npm({ registry: 'ftp://registry.example/' })).toBe(`${at}.registry must use https: or http:`)
     expect(npm({ registry: 'https://user:pw@registry.example/' })).toBe(`${at}.registry must not contain credentials`)
@@ -255,6 +276,33 @@ describe('parseMarketIndex', () => {
     expect(git({ url: 'https://example.com/o/r.tgz' })).toBe(`${at}.url must name a repository, not a tarball`)
     for (const path of ['../x', 'a/./b', 'a//b', 'a&b', 'a b']) {
       expect(git({ path })).toBe(`${at}.path must be a relative directory of letters, digits, and ._@+- segments without . or ..`)
+    }
+  })
+
+  it('rejects mutable, unsafe, non-archive, and malformed archive metadata', () => {
+    const at = '$.plugins[0].versions[0].source'
+    const archive = (fields: Record<string, unknown>): string => versionRejection({
+      source: { type: 'archive', url: ARCHIVE_URL, sizeBytes: 12345, sha256: ARCHIVE_SHA256, ...fields },
+    })
+    expect(archive({ url: 'http://cdn.example/dsh-foo-1.2.3.tgz' })).toBe(`${at}.url must use https:`)
+    expect(archive({ url: 'https://user:pw@cdn.example/dsh-foo-1.2.3.tgz' })).toBe(`${at}.url must not contain credentials`)
+    expect(archive({ url: 'https://cdn.example/dsh-foo-1.2.3.tgz?token=x' })).toBe(`${at}.url must not contain a query or fragment`)
+    expect(archive({ url: 'https://cdn.example/dsh-foo-1.2.3.tgz#v1' })).toBe(`${at}.url must not contain a query or fragment`)
+    expect(archive({ url: 'https://CDN.example/dsh-foo-1.2.3.tgz' })).toBe(`${at}.url must be a canonical URL`)
+    expect(archive({ url: 'https://cdn.example/dsh-foo-1.2.3.zip' })).toBe(`${at}.url must name a .tgz or .tar.gz archive`)
+    for (const url of [
+      'https://cdn.example/latest/dsh-foo.tgz',
+      'https://cdn.example/dsh-foo-latest.tgz',
+      'https://cdn.example/dsh-foo-LATEST.tgz',
+      'https://cdn.example/dsh-foo-%6catest.tgz',
+    ]) {
+      expect(archive({ url })).toBe(`${at}.url must name a version-pinned archive, not latest`)
+    }
+    for (const sha256 of [ARCHIVE_SHA256.toUpperCase(), ARCHIVE_SHA256.slice(0, 63), `${ARCHIVE_SHA256.slice(0, 63)}g`, '']) {
+      expect(archive({ sha256 })).toContain(`${at}.sha256 `)
+    }
+    for (const sizeBytes of [0, -1, 1.5, MAX_ARCHIVE_BYTES + 1, Number.MAX_SAFE_INTEGER + 1, '12345']) {
+      expect(archive({ sizeBytes })).toBe(`${at}.sizeBytes must be an integer number of bytes from 1 to ${String(MAX_ARCHIVE_BYTES)}`)
     }
   })
 
@@ -308,5 +356,14 @@ describe('marketInstallTarget', () => {
       .toEqual({ spec: `git+https://github.com/o/r.git#${COMMIT}` })
     expect(marketInstallTarget('a', { version: '1.0.0', source: { type: 'git', url: 'https://gitlab.example/g/s/r.git', commit: COMMIT, path: 'packages/a' } }))
       .toEqual({ spec: `git+https://gitlab.example/g/s/r.git#${COMMIT}&path:/packages/a` })
+  })
+
+  it('returns the exact HTTPS archive and its verification metadata without rewriting the pin', () => {
+    const version = { version: '1.2.3', source: { type: 'archive' as const, url: ARCHIVE_URL, sizeBytes: 12345, sha256: ARCHIVE_SHA256 } }
+    expect(marketInstallTarget('dsh-foo', version)).toEqual({
+      spec: ARCHIVE_URL,
+      archive: version.source,
+    })
+    expect(marketInstallTarget('another-name', { ...version, version: '9.9.9' }).spec).toBe(ARCHIVE_URL)
   })
 })

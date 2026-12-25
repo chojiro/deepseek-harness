@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-此可选组合包（bundle）挂载自定义插件索引：Host 的 [`pluginMarket`](../../boot/plugin-market/README.zh.md) 服务读取用户添加的插件索引，Web 端提供插件页的[发现标签页](../../client/ui-plugin-market/README.zh.md)。随包配置默认禁用。
+此旧版可选组合包（bundle）在尚未包含相应行的组合中挂载 Host 的 [`pluginMarket`](../../boot/plugin-market/README.zh.md) 服务和 Web 插件页的[发现标签页](../../client/ui-plugin-market/README.zh.md)。DSH A11y 的标准 Web 组合直接包含这两行，因此随 DSH A11y 提供的 profile 不再列出此组合包。
 
 ## 目录
 

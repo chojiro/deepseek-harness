@@ -1,10 +1,11 @@
 /** Persistent manager behavior through a real profile Include and Loader. */
+import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { Socket } from 'node:net'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execa } from 'execa'
@@ -2806,4 +2807,95 @@ it('expands a cited installed bundle into model context before the step', async 
     profileDir: dir,
     patchPath: join(dir, 'cordis.patch.yml'),
   })
+})
+
+it('publishes a feature readiness contribution separately from enablement and retracts only its own claim', async () => {
+  const { manager, ctx } = await fixture()
+  const changes: unknown[] = []
+  const off = ctx.on('plugin-manager/changed', (change) => { changes.push(change) })
+  const first = manager.registerFeatureReadiness('extra', 'needs-setup')
+  expect((await manager.listBundles()).find(bundle => bundle.name === 'extra')?.readiness).toEqual({ state: 'needs-setup' })
+  first.update('ready')
+  expect((await manager.listBundles()).find(bundle => bundle.name === 'extra')?.readiness).toEqual({ state: 'ready' })
+  first.dispose()
+  expect((await manager.listBundles()).find(bundle => bundle.name === 'extra')?.readiness).toBeUndefined()
+  first.update('unavailable')
+  expect((await manager.listBundles()).find(bundle => bundle.name === 'extra')?.readiness).toBeUndefined()
+  const second = manager.registerFeatureReadiness('extra', 'starting')
+  first.dispose()
+  expect((await manager.listBundles()).find(bundle => bundle.name === 'extra')?.readiness).toEqual({ state: 'starting' })
+  second.dispose()
+  expect(changes.length).toBeGreaterThanOrEqual(4)
+  expect(changes.every(change => (change as { reason?: string }).reason === 'plugin')).toBe(true)
+  off()
+})
+
+it('downloads and verifies a catalog archive before handing pnpm a local file, then keeps the HTTPS source', async () => {
+  const { manager, dir, bundle } = await fixture()
+  const bytes = Buffer.from('catalog archive fixture')
+  const url = 'https://cdn.example/addon-archive-1.0.0.tgz'
+  const archive = {
+    url, sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+  }
+  const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(bytes))
+  onTestFinished(() => { fetch.mockRestore() })
+  let localPath = ''
+  const install = vi.spyOn(operations, 'runProfilePnpm').mockImplementation(async (_context, args) => {
+    const spec = String(args[1])
+    expect(spec).toMatch(/^file:/)
+    localPath = spec.slice('file:'.length)
+    expect(readFileSync(localPath)).toEqual(bytes)
+    bundle('addon-archive', [{ id: 'archive-plugin', name: './plugin.mjs' }])
+    const manifest = readProfileManifest('test', dir)
+    manifest.dependencies = { ...manifest.dependencies, 'addon-archive': spec }
+    writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
+    const localVersion = `file:${relative(dir, localPath).replaceAll('\\', '/')}`
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), [
+      "lockfileVersion: '9.0'", 'importers:', '  .:', '    dependencies:', '      addon-archive:',
+      `        specifier: ${spec}`, `        version: ${localVersion}`, 'packages:', `  addon-archive@${localVersion}:`,
+      `    resolution: {integrity: ${integrity}, tarball: ${localVersion}}`, '    version: 1.0.0', 'snapshots:',
+      `  addon-archive@${localVersion}: {}`, '',
+    ].join('\n'))
+    return { exitCode: 0, output: 'installed', truncated: false, logPath: join(dir, 'pnpm.log') }
+  })
+  onTestFinished(() => { install.mockRestore() })
+
+  expect(await manager.installBundle(url, { archive, enabled: false }))
+    .toMatchObject({ changed: true, application: 'applied', bundle: 'addon-archive' })
+  expect(fetch).toHaveBeenCalledWith(new URL(url), expect.objectContaining({ redirect: 'manual' }))
+  expect(install).toHaveBeenCalledOnce()
+  expect(readProfileManifest('test', dir).dependencies?.['addon-archive']).toBe(url)
+  expect(existsSync(localPath)).toBe(false)
+  const lockfile = parse(readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8')) as {
+    importers: Record<string, { dependencies: Record<string, { specifier: string; version: string }> }>
+    packages: Record<string, { resolution: { integrity: string; tarball: string } }>
+  }
+  expect(lockfile.importers['.']?.dependencies['addon-archive']).toEqual({ specifier: url, version: url })
+  expect(lockfile.packages[`addon-archive@${url}`]?.resolution).toEqual({ integrity, tarball: url })
+})
+
+it('refuses an archive pin for another spec, and rejects a mismatched download without running pnpm', async () => {
+  const { manager, dir } = await fixture()
+  const bytes = Buffer.from('catalog archive fixture')
+  const url = 'https://cdn.example/addon-archive-1.0.0.tgz'
+  const archive = {
+    url, sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+  }
+  const fetch = vi.spyOn(globalThis, 'fetch')
+  const install = vi.spyOn(operations, 'runProfilePnpm')
+  onTestFinished(() => { fetch.mockRestore(); install.mockRestore() })
+  const before = readFileSync(join(dir, 'package.json'), 'utf8')
+
+  expect(await manager.installBundle('https://cdn.example/other-1.0.0.tgz', { archive, enabled: false }))
+    .toMatchObject({ application: 'failed', changed: false, error: { code: 'invalid-spec' } })
+  expect(fetch).not.toHaveBeenCalled()
+  expect(install).not.toHaveBeenCalled()
+
+  fetch.mockResolvedValue(new Response(Buffer.from('x'.repeat(bytes.length))))
+  expect(await manager.installBundle(url, { archive, enabled: false }))
+    .toMatchObject({ application: 'failed', changed: false })
+  expect(fetch).toHaveBeenCalledOnce()
+  expect(install).not.toHaveBeenCalled()
+  expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(before)
 })

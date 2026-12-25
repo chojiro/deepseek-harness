@@ -41,6 +41,17 @@ export interface MarketRepository {
   readonly directory?: string
 }
 
+/** One version whose exact archive bytes are pinned by length and SHA-256. */
+export interface MarketArchiveSource {
+  readonly type: 'archive'
+  /** Canonical HTTPS URL of a version-pinned `.tgz` or `.tar.gz`, without credentials, query, or fragment. */
+  readonly url: string
+  /** Exact archive byte length the installer must download. */
+  readonly sizeBytes: number
+  /** Lowercase 64-hex-digit SHA-256 of the archive bytes. */
+  readonly sha256: string
+}
+
 /** Where one exact version is installed from. */
 export type MarketSource =
   | {
@@ -57,6 +68,7 @@ export type MarketSource =
     /** Relative POSIX package directory; absent means the repository root. */
     readonly path?: string
   }
+  | MarketArchiveSource
 
 /** Runtime requirements of one version. */
 export interface MarketEngines {
@@ -104,8 +116,10 @@ export interface MarketIndex {
 
 /** The arguments that install one exact version. */
 export interface MarketInstallTarget {
-  /** Install spec accepted by `pnpm add`. */
+  /** Exact version spec: `name@version`, a commit-pinned Git URL, or the pinned HTTPS archive URL. */
   readonly spec: string
   /** Registry to ask first; absent means the installing client's configured registry. */
   readonly registry?: string
+  /** Exact archive to download and verify before installation; present for an archive source. */
+  readonly archive?: MarketArchiveSource
 }

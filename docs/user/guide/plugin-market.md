@@ -18,9 +18,9 @@ A plugin index is one JSON file that lists installable DSH bundles with their ti
 <a id="turn-on"></a>
 ## Turn on Discover
 
-Open **Plugins**, find **Custom plugin indexes** under **Experimental plugins**, and switch it on. A **Discover** tab appears next to **Installed**, and Creator mode gains the read-only `plugin_market` tool. Switching the bundle off removes both again.
+In DSH A11y, new Web and Desktop profiles include the **Discover** tab next to **Installed** and the read-only `plugin_market` tool in Creator mode without enabling an experimental bundle. Other DSH profiles may require enabling **Custom plugin indexes** under **Experimental plugins**. Switching that optional bundle off removes both again.
 
-DSH ships no index source. Select **Discover**, choose **Add index source**, and enter the URL of an index file. A URL must use `http:` or `https:` and must not contain a user name, password, or `#` fragment. Anyone on the network path can change an `http:` index, including the install specs it lists, so use `https:` for an index reached over a network you do not control. Each source belongs to the current profile.
+DSH A11y new profiles start with the generic and fork DSH plugin catalogs. Select **Discover** to browse them, or choose **Add index source** and enter the URL of another index file. A URL must use `http:` or `https:` and must not contain a user name, password, or `#` fragment. Anyone on the network path can change an `http:` index, including the install specs it lists, so use `https:` for an index reached over a network you do not control. Each source belongs to the current profile.
 
 <a id="browse-and-install"></a>
 ## Browse and install

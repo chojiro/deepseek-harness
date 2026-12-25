@@ -94,6 +94,8 @@ export interface BundleInfo {
   enabled: boolean
   /** Whether the profile declares this dependency; availability separately reports whether its files can be read. */
   installed: boolean
+  /** The current loaded feature's own setup state; absent when no live contributor reports one. */
+  readiness?: FeatureReadiness
   /**
    * Present for a profile dependency the installation does not also supply: the spec `pnpm add` accepts, with local
    * paths made absolute and the user information of an http(s) URL removed.
@@ -204,6 +206,16 @@ export interface ChangeResult {
 /** Identifies one installation from its start to its settlement, including its log chunks and cancellation. */
 export type PluginInstallRequestId = Branded<'PluginInstallRequestId'>
 
+/** Exact HTTPS plugin archive a catalog version pins for verification before installation. */
+export interface InstallBundleArchive {
+  /** Canonical HTTPS `.tgz` or `.tar.gz` URL. */
+  readonly url: string
+  /** Exact archive byte length. */
+  readonly sizeBytes: number
+  /** Lowercase 64-hex-digit SHA-256 of the archive bytes. */
+  readonly sha256: string
+}
+
 /** Bundle installation defaults to activation; callers that offer cancellation supply their request id. */
 export interface InstallBundleOptions {
   enabled?: boolean
@@ -214,6 +226,11 @@ export interface InstallBundleOptions {
   approvedBuilds?: string[]
   /** The registry asked first; absent, the configured one. The configured fallbacks follow while a registry is unreachable or stale. */
   registry?: Registry
+  /**
+   * Archive downloaded and verified before pnpm sees it. The spec must equal `url`; pnpm installs the verified local
+   * file, and the saved dependency and lockfile retain this URL with the verified bytes' integrity.
+   */
+  archive?: InstallBundleArchive
   /**
    * The package and manifest version the spec must install. An installation that leaves this package missing or at
    * another version, or that adds or changes another direct dependency, is undone with its profile files and modules
@@ -426,6 +443,31 @@ export interface PluginChange {
   readonly reason: 'plugin' | 'bundle' | 'install' | 'remove'
 }
 
+/**
+ * Whether a loaded feature can actually do its job. This is independent of whether its bundle is installed or enabled:
+ * enabled means DSH loaded the code, not that a required service, source, or index is usable.
+ */
+export type FeatureReadinessState =
+  | 'needs-setup'
+  | 'starting'
+  | 'ready'
+  | 'indexing'
+  | 'unavailable'
+  | 'misconfigured'
+
+/** One feature's current readiness, supplied by the loaded plugin that owns the work. */
+export interface FeatureReadiness {
+  readonly state: FeatureReadinessState
+}
+
+/** A live readiness contribution. Disposing it, or replacing it with `update`, retracts the previous claim. */
+export interface FeatureReadinessHandle {
+  /** Publish the feature's current state. Calls after disposal are ignored. */
+  update(state: FeatureReadinessState): void
+  /** Withdraw this contribution; later updates from the same handle are ignored. */
+  dispose(): void
+}
+
 /** Identifies one manager invocation, including time spent waiting for its profile lock. */
 export type PluginOperationId = Branded<'PluginOperationId'>
 
@@ -462,8 +504,8 @@ declare module '@deepseek-ai/cordis' {
      */
     'plugin-manager/operation'(operation: PluginOperation): void | Promise<void>
     /**
-     * The profile's plugins, bundles, or composition changed: a manager
-     * operation completed. A patch generation applied outside the manager,
+     * The profile's plugins, bundles, or composition changed, or a loaded
+     * feature republished its readiness: a manager operation completed. A patch generation applied outside the manager,
      * by HMR's watcher after a CLI or hand edit, announces nothing here.
      * @mode emit
      * @param change - what changed.

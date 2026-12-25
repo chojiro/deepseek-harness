@@ -37,6 +37,8 @@ export interface MyPluginEntry {
   readonly enabled?: boolean
   /** Host runtime status tag for package entries (`running`, `off`, `failed`, etc.). */
   readonly status?: string
+  /** Localized explanation of `status`, shown beside the title for installed features. */
+  readonly statusLabel?: string
   readonly toggle?: ReactNode
   readonly toggleDisabled?: boolean
   readonly highlighted?: boolean
@@ -439,7 +441,9 @@ export function MyPluginsWorkspace({
                       type="button"
                       className={css.entry}
                       aria-label={entry.label}
+                      aria-description={entry.statusLabel}
                       aria-current={selected === entry.id ? 'page' : undefined}
+                      title={entry.statusLabel}
                       onClick={() => { onSelect(entry.id) }}
                     >
                       <EntryArtwork entry={entry} />

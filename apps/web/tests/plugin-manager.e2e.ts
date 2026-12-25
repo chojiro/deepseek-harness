@@ -684,7 +684,7 @@ describe('web e2e: plugin manager', () => {
 
   it('uses icon actions before shrinking tabs and wraps only when both still cannot fit', async () => {
     const compactScaffold = await launchWebScaffold({
-      profile: { packages: [], bundles: ['@deepseek-ai/dsh-experimental-plugin-market-bundle'] },
+      profile: { packages: [] },
     })
     const context = await browser.newContext({ viewport: { width: 1280, height: 480 }, locale: 'en-US', reducedMotion: 'reduce' })
     try {
@@ -825,7 +825,7 @@ describe('web e2e: plugin manager', () => {
         const artworkNode = await artwork.elementHandle()
         if (welcomeNode === null || artworkNode === null) throw new Error('Default plugin landing is missing')
         expect(await panel.getAttribute('aria-busy')).toBe('true')
-        const actions = panel.locator('[data-plugin-bar] > header > div:last-child button')
+        const actions = panel.locator('[data-plugin-toolbar] button')
         expect(await actions.count()).toBe(3)
         for (const action of await actions.all()) expect(await action.isDisabled()).toBe(true)
         const loadingAria = await captureStableAria(probe, '[data-plugin-panel]', scaffold.workspaceCwd)
@@ -1162,7 +1162,6 @@ describe('web e2e: plugin manager', () => {
     expect(await panel.locator('[data-mine-group="builtin"] [data-plugin-item]').count()).toBe(cuaSupported ? 5 : 4)
     expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-inspector"]').count()).toBe(0)
     expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-voice-input-bundle"]').getByRole('switch', { name: '启用 语音输入', exact: true }).getAttribute('aria-checked')).toBe('false')
-    expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-plugin-market-bundle"]').getByRole('switch', { name: '启用 自定义插件索引', exact: true }).getAttribute('aria-checked')).toBe('false')
     expect(await panel.getByRole('switch', { name: '启用 开发者工具', exact: true }).count()).toBe(0)
     expect(await panel.getByText(/Cordis|Chrome DevTools/).count()).toBe(0)
     // A bundle the installation ships but the profile runs no row of stays out of both lists: the
@@ -1200,7 +1199,6 @@ describe('web e2e: plugin manager', () => {
     ]))).toEqual([
       ['@deepseek-ai/dsh-experimental-voice-input-bundle', 'false'],
       ['@deepseek-ai/dsh-read-aloud-bundle', 'false'],
-      ['@deepseek-ai/dsh-experimental-plugin-market-bundle', 'false'],
       ['@deepseek-ai/dsh-experimental-auto-review', 'false'],
       ['@deepseek-ai/dsh-experimental-forge-bundle', 'false'],
       ['@deepseek-ai/dsh-client-ui-connectors', 'false'],

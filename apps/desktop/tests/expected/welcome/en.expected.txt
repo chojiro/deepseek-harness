@@ -1,6 +1,6 @@
-DeepSeek Harness
-DeepSeek Harness
-Welcome to DeepSeek Harness
+DSH A11y
+DSH A11y
+Welcome to DSH A11y
 Build potential. Explore intelligence.
 Sign in
 Add API Key

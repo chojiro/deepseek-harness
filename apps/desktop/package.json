@@ -5,10 +5,10 @@
   "private": true,
   "license": "MIT",
   "author": {
-    "name": "Hangzhou DeepSeek Artificial Intelligence Co., Ltd."
+    "name": "DSH A11y contributors"
   },
   "type": "module",
-  "desktopName": "deepseek-harness.desktop",
+  "desktopName": "dsh-a11y.desktop",
   "main": "lib/main.js",
   "scripts": {
     "test:installer": "node scripts/test-windows-installer.mjs",

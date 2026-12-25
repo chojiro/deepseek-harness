@@ -38,8 +38,11 @@ const COMMIT = /^[0-9a-f]{40}$/u
 const PATH_SEGMENT = /^[A-Za-z0-9._@+-]+$/u
 const DATA_ICON = /^data:(?:image\/svg\+xml|image\/png|image\/jpeg|image\/webp);base64,([A-Za-z0-9+/]*={0,2})$/u
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u
+const SHA256 = /^[a-f0-9]{64}$/u
 /** Largest decoded payload of an inline `data:` icon, in bytes. */
 export const MAX_INLINE_ICON_BYTES = 32 * 1024
+/** Largest archive a format-1 index version may declare, in bytes. */
+export const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 const MAX_PUBLISH_TIMESTAMP = 1e11
 
 type Json = Record<string, unknown>
@@ -175,6 +178,29 @@ function gitUrl(value: unknown, path: string): string {
   return url.href
 }
 
+function archiveUrl(value: unknown, path: string): string {
+  const text = stringAt(value, path)
+  const url = httpUrl(text, path, ['https:'])
+  if (url.href !== text) fail(path, 'must be a canonical URL')
+  if (!/\.(?:tgz|tar\.gz)$/iu.test(url.pathname)) fail(path, 'must name a .tgz or .tar.gz archive')
+  let pathname: string
+  try {
+    pathname = decodeURIComponent(url.pathname)
+  } catch {
+    // A malformed percent escape cannot identify a version-pinned archive path.
+    return fail(path, 'must be a valid URL path')
+  }
+  if (/(?:^|[\/_.-])latest(?:$|[\/_.-])/iu.test(pathname)) fail(path, 'must name a version-pinned archive, not latest')
+  return url.href
+}
+
+function archiveSize(value: unknown, path: string): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > MAX_ARCHIVE_BYTES) {
+    fail(path, `must be an integer number of bytes from 1 to ${String(MAX_ARCHIVE_BYTES)}`)
+  }
+  return value
+}
+
 function packagePath(value: unknown, path: string): string {
   const text = stringAt(value, path)
   const segments = text.split('/')
@@ -204,7 +230,17 @@ function source(value: unknown, path: string): MarketSource {
       const packageDir = optional(object, 'path', path, packagePath)
       return { type: 'git', url: gitUrl(object.url, `${path}.url`), commit, ...packageDir === undefined ? {} : { path: packageDir } }
     }
-    default: return fail(`${path}.type`, 'must be "npm" or "git"')
+    case 'archive': {
+      const sha256 = stringAt(object.sha256, `${path}.sha256`)
+      if (!SHA256.test(sha256)) fail(`${path}.sha256`, 'must be a lowercase 64-hex-digit SHA-256 digest')
+      return {
+        type: 'archive',
+        url: archiveUrl(object.url, `${path}.url`),
+        sizeBytes: archiveSize(object.sizeBytes, `${path}.sizeBytes`),
+        sha256,
+      }
+    }
+    default: return fail(`${path}.type`, 'must be "npm", "git", or "archive"')
   }
 }
 
@@ -330,6 +366,7 @@ export function parseMarketIndex(value: unknown, indexUrl: string): MarketIndex 
 export function marketInstallTarget(name: string, version: Pick<MarketVersion, 'version' | 'source'>): MarketInstallTarget {
   const { source: from } = version
   if (from.type === 'npm') return { spec: `${name}@${version.version}`, ...from.registry === undefined ? {} : { registry: from.registry } }
+  if (from.type === 'archive') return { spec: from.url, archive: from }
   const repository = from.url.endsWith('.git') ? from.url : `${from.url}.git`
   return { spec: `git+${repository}#${from.commit}${from.path === undefined ? '' : `&path:/${from.path}`}` }
 }

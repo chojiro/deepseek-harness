@@ -123,6 +123,8 @@ export interface PackageView {
   readonly update?: BundleInfo['update']
   /** Whether the bundle is in the profile's layer list. */
   readonly enabled: boolean
+  /** The loaded feature's own setup state, separate from installation and enablement. */
+  readonly readiness?: BundleInfo['readiness']
   /** Why the Host refuses to switch the bundle off or remove it, when it does. */
   readonly readOnlyReason?: ReadOnlyReason
   /** Why the Host cannot read or enable the bundle. */
@@ -133,6 +135,8 @@ export interface PackageView {
 /** The typed spec as the Host read it, on the installing, installed, and failed screens. */
 export type InstallSubject = Extract<PluginSpecInspection, { status: 'accepted' }> & {
   readonly spec: string
+  /** Archive pin forwarded to the Host for a confirmed catalog tarball. */
+  readonly archive?: NonNullable<PluginTabInstall['archive']>
   /** The installation already provides this bundle; only explicit enablement remains. */
   readonly bundled?: true
   /** Explicit selection for a catalog toggle or update; typed installation offers enablement afterward. */
@@ -227,7 +231,11 @@ export interface InstallState {
    * The spec came from a confirmed entry of another tab, with that entry's name and version: the dialog shows no spec
    * form, only its check and outcome.
    */
-  readonly confirmed?: { readonly title: string; readonly version: string }
+  readonly confirmed?: {
+    readonly title: string
+    readonly version: string
+    readonly archive?: NonNullable<PluginTabInstall['archive']>
+  }
   /** The registries the Host configured, read when the dialog opens; null until the Host answered. */
   readonly registries: PluginRegistries | null
   /** The registry this install asks first: the one last used, else the Host's first. */
@@ -609,6 +617,7 @@ export function packageView(bundle: BundleInfo, plugins: readonly PluginInfo[]):
     removable: bundle.removable,
     ...bundle.update === undefined ? {} : { update: bundle.update },
     enabled: bundle.enabled,
+    ...bundle.readiness === undefined ? {} : { readiness: bundle.readiness },
     rows,
     ...bundle.version === undefined ? {} : { version: bundle.version },
     ...bundle.source === undefined ? {} : { source: bundle.source },
@@ -788,11 +797,15 @@ export class PluginManagerController {
         this.ctx.get('productAnalytics')?.track('plugin_add_button_click', {})
         this.openDialog()
       },
-      installFrom: ({ spec, registry, title, version }) => {
+      installFrom: ({ spec, registry, title, version, archive }) => {
         // A hidden installation reopens as it is; only one installation runs at a time.
         if (!this.openDialog()) return
         this.transientRegistry = registry !== undefined
-        this.patchInstall({ spec, confirmed: { title, version }, ...registry === undefined ? {} : { registry: { kind: 'custom', url: registry } } })
+        this.patchInstall({
+          spec,
+          confirmed: { title, version, ...archive === undefined ? {} : { archive } },
+          ...registry === undefined ? {} : { registry: { kind: 'custom', url: registry } },
+        })
         void this.runInstall()
       },
       closeInstall: () => {
@@ -1342,7 +1355,12 @@ export class PluginManagerController {
       this.patchInstall({ phase: 'idle', inputError: { problem, reason, ...registries === undefined ? {} : { registries } } })
       return
     }
-    await this.startInstall({ spec, ...inspected.value })
+    const archive = install.confirmed?.archive
+    await this.startInstall({
+      spec,
+      ...inspected.value,
+      ...archive === undefined || archive.url !== spec ? {} : { archive },
+    })
   }
 
   /**
@@ -1351,7 +1369,7 @@ export class PluginManagerController {
    * the Host saves that permission for this profile before pnpm runs.
    */
   private async startInstall(subject: InstallSubject, approvedBuilds?: readonly string[]): Promise<void> {
-    const { spec, registry } = subject
+    const { spec, registry, archive } = subject
     const requestId = randomUUID() as PluginInstallRequestId
     const request: InstallRequest = { requestId, acknowledged: false, replyLost: false, recovering: false }
     this.request = request
@@ -1364,6 +1382,7 @@ export class PluginManagerController {
     // the run's settlement.
     const result = await this.ctx.remote.pluginManager.installBundle(spec, {
       enabled: subject.selection ?? false, requestId, registry,
+      ...archive === undefined || archive.url !== spec ? {} : { archive },
       ...subject.saveExact === undefined ? {} : { saveExact: subject.saveExact },
       ...approvedBuilds === undefined ? {} : { approvedBuilds: [...approvedBuilds] },
     })

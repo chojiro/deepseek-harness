@@ -1333,6 +1333,20 @@ describe('PluginManagerPage', () => {
     expect(document.querySelector('[data-plugin-count]')).toBeNull()
   })
 
+  it('shows a loaded feature readiness separately from its enabled package state', () => {
+    renderTab({
+      packages: [pkg({
+        name: '@agent-interop/signet-memory', meta: { title: 'Signet memory' }, enabled: true,
+        readiness: { state: 'needs-setup' },
+      })],
+    })
+    const entry = screen.getByRole('button', { name: 'Signet memory' })
+    expect(entry.getAttribute('aria-description')).toBe(en.statusSetupNeeded)
+    fireEvent.click(entry)
+    const detail = document.querySelector('[data-plugin-detail]') as HTMLElement
+    expect(within(detail).getByText(en.statusSetupNeeded)).toBeTruthy()
+  })
+
   it.each([false, true])('lists enabled Office preview and opens its details only in Desktop (desktop=%s)', (desktop) => {
     if (desktop) {
       vi.stubGlobal('dshDesktop', {})

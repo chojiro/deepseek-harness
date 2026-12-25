@@ -24,7 +24,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-可选的[自定义插件索引组合包](../../experimental/plugin-market-bundle/README.zh.md)把该服务挂载为 `plugin-market` 行；随附的 profile 默认不启用该组合包。与 `plugin-manager` 一样，该行在没有 profile 时被禁用，并等待 `pluginManager`。默认不配置任何索引源，因此在用户添加索引源之前，Host 不发送任何索引请求。
+标准 Web 组合会把本服务挂载为 `plugin-market` 行，因此 DSH A11y 的 Web 和 Desktop profile 无需启用实验性组合包即可使用插件发现。与 `plugin-manager` 一样，该行在没有 profile 时被禁用，并等待 `pluginManager`。新 profile 默认先加载[通用目录](https://chojiro.github.io/dsh-plugin-index/index.json)，再加载 [fork 目录](https://chojiro.github.io/dsh-plugin-index/fork/index.json)。该列表仍可编辑，已删除的默认项不会恢复。
 
 | 配置 | 默认值 | 含义 |
 |---|---|---|

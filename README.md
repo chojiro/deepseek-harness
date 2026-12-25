@@ -1,6 +1,8 @@
-# DeepSeek Harness
+# DSH A11y
 
 English | [中文](README.zh.md)
+
+DSH A11y is an unofficial, accessibility-focused fork of DeepSeek Harness. For the Windows installer, plugin setup, support and fork-specific limitations, read [DSH A11y](DSH-A11Y.md). The material below describes the upstream project that this fork builds on.
 
 DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
 
@@ -40,9 +42,9 @@ pnpm dsh web
 
 `pnpm run build` prepares the repository artifacts. `pnpm dsh web` uses those built artifacts without rebuilding.
 
-## Community and support
+## Upstream community
 
-- Submit feedback or bug reports through [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions).
+- Report DSH A11y problems through [this fork's issues](https://github.com/chojiro/deepseek-harness/issues); upstream DSH feedback belongs in [DeepSeek Harness Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions).
 - Add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your plugin repository for discoverability.
 - Join <a href="https://discord.gg/4MrtZUhpxg">DeepSeek Harness Discord community</a>.
 

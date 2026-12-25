@@ -463,28 +463,46 @@ function EnableSwitch({ pkg, title, t, busy, onSetEnabled }: {
   )
 }
 
-/** The status one card carries: running, off, not running because the Host skipped a selected bundle's layer, or another problem. */
-type PackageStatus = 'running' | 'disabled' | 'not-running' | 'problem'
+/** A bundle's lifecycle and, separately, what its loaded feature reports that it can do. */
+type PackageStatus = 'enabled' | 'disabled' | 'not-running' | 'problem'
+  | 'needs-setup' | 'starting' | 'ready' | 'indexing' | 'unavailable' | 'misconfigured'
 
-/** The tag each status shows beside the title on a card and on its page; running and off show none. */
+/** The tag each status shows beside the title on a card and on its page. */
 const STATUS_TAG_KEYS = {
-  'running': undefined,
-  'disabled': undefined,
+  'enabled': 'statusEnabled',
+  'disabled': 'statusDisabled',
   'not-running': 'statusNotRunning',
   'problem': 'statusProblem',
+  'needs-setup': 'statusSetupNeeded',
+  'starting': 'statusStarting',
+  'ready': 'statusReady',
+  'indexing': 'statusIndexing',
+  'unavailable': 'statusUnavailable',
+  'misconfigured': 'statusMisconfigured',
 } satisfies Record<PackageStatus, PluginManagerLocaleKey | undefined>
 
 /** A selected bundle the Host reports an error for is not running when none of its rows has a live entry. */
 function packageStatus(pkg: PackageView): PackageStatus {
   if (pkg.enabled && pkg.error !== undefined && pkg.rows.every(row => row.entryId === undefined)) return 'not-running'
   if (pkg.error !== undefined || (pkg.enabled && pkg.rows.some(row => row.phase === 'failed'))) return 'problem'
-  return pkg.enabled ? 'running' : 'disabled'
+  if (!pkg.enabled) return 'disabled'
+  return pkg.readiness?.state ?? 'enabled'
 }
 
 /** The danger tag a status carries. */
 function StatusTag({ status, t }: { readonly status: PackageStatus; readonly t: Translate }): ReactNode {
   const key = STATUS_TAG_KEYS[status]
-  return key === undefined ? null : <Tag className={css.statusTag} tone="danger">{t(key)}</Tag>
+  if (key === undefined) return null
+  const tone = status === 'problem' || status === 'not-running' || status === 'unavailable' || status === 'misconfigured'
+    ? 'danger'
+    : status === 'needs-setup' || status === 'starting' || status === 'indexing' ? 'info' : 'neutral'
+  return <Tag className={css.statusTag} tone={tone}>{t(key)}</Tag>
+}
+
+/** The same status wording used by the detail tag and the My Plugins list. */
+function statusLabel(status: PackageStatus, t: Translate): string | undefined {
+  const key = STATUS_TAG_KEYS[status]
+  return key === undefined ? undefined : t(key)
 }
 
 /**
@@ -1866,13 +1884,16 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
     overrides?: { readonly label?: string; readonly iconSrc?: string | undefined },
   ) => {
     const { title } = packageText(pkg, resolveText)
+    const status = packageStatus(pkg)
+    const statusText = statusLabel(status, t)
     return {
       id: `${prefix}:${pkg.name}`,
       label: overrides?.label ?? title,
       packageName: pkg.name,
       searchTitles: localizedValues(pkg.meta?.title),
       enabled: pkg.enabled,
-      status: packageStatus(pkg),
+      status,
+      ...statusText === undefined ? {} : { statusLabel: statusText },
       iconSrc: pkg.meta?.icon ?? overrides?.iconSrc,
       highlighted: state.highlight === pkg.name,
       toggle: sidebarToggle(pkg, title),

@@ -66,10 +66,19 @@ export interface PluginActivationOwnerProps {
   readonly onOpenDetails: () => void
 }
 
+/** Exact catalog archive pin the Host verifies before installation. */
+export interface PluginArchivePin {
+  readonly url: string
+  readonly sizeBytes: number
+  readonly sha256: string
+}
+
 /** An exact version a tab asks the Plugins page to install, with the text the install dialog shows for it. */
 export interface PluginTabInstall {
   /** The install spec, such as `name@version` or a pinned `git+https` URL. */
   readonly spec: string
+  /** Archive metadata for a tarball spec; the Host verifies it before installation. */
+  readonly archive?: PluginArchivePin
   /** The registry to ask first for this install only; absent keeps the dialog's registry choice. */
   readonly registry?: string
   /** Display name of the plugin, already localized. */

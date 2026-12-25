@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This optional bundle mounts custom plugin indexes: the Host [`pluginMarket`](../../boot/plugin-market/README.md) service, which reads the plugin indexes the user adds, and the Web [Discover tab](../../client/ui-plugin-market/README.md) of the Plugins page. Shipped profiles leave it disabled.
+This legacy optional bundle mounts the Host [`pluginMarket`](../../boot/plugin-market/README.md) service and the Web [Discover tab](../../client/ui-plugin-market/README.md) of the Plugins page in compositions that do not already include them. DSH A11y's standard Web composition includes both rows directly, so shipped DSH A11y profiles do not offer this bundle.
 
 ## Table of Contents
 

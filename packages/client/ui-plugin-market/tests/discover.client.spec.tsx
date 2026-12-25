@@ -7,7 +7,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { LocaleSnapshot } from '@deepseek-ai/dsh-client-locale/client'
 import { DiscoverSection, type DiscoverSectionProps } from '../src/client/DiscoverSection.tsx'
 import type { DetailsState, DiscoverState, ListingState } from '../src/client/market-store.ts'
-import { INITIAL_QUERY, type DiscoverQuery } from '../src/client/presentation.ts'
+import { formatDownloadSize, INITIAL_QUERY, type DiscoverQuery } from '../src/client/presentation.ts'
 import { en, zh, type PluginMarketLocaleKey } from '../src/client/locales.ts'
 
 afterEach(cleanup)
@@ -172,6 +172,42 @@ describe('DiscoverSection', () => {
     expect(image.getAttribute('loading')).toBe('lazy')
     fireEvent.error(image)
     expect(document.querySelector('[data-market-entry="dsh-a"] img')).toBeNull()
+  })
+
+  it('shows the exact archive download size and pin before confirmation', () => {
+    const name = 'dsh-archive'
+    const url = 'https://cdn.example/dsh-archive-1.0.0.tgz'
+    const sha256 = 'ab'.repeat(32)
+    const sizeBytes = 12345
+    const archive = release(name, '1.0.0', {
+      source: { type: 'archive', url, sizeBytes, sha256 },
+      install: { spec: url, archive: { type: 'archive', url, sizeBytes, sha256 } },
+    })
+    const archiveEntry = entry(name, {}, {}, archive)
+    const { install } = renderTab({
+      listing: { url: A, query: INITIAL_QUERY, status: 'ready', value: { ...LISTING, entries: [archiveEntry], total: 1 }, answered: INITIAL_QUERY, failure: null },
+    })
+    const size = formatDownloadSize(sizeBytes, 'en')
+    const sizeText = en.downloadSize.replace('{size}', size)
+    expect(card(name).getByText(sizeText)).toBeTruthy()
+    fireEvent.click(card(name).getByRole('button', { name: `Install ${name}` }))
+    const dialog = within(screen.getByRole('dialog', { name: `Install "${name}"?` }))
+    expect(dialog.getByText(en.factDownload)).toBeTruthy()
+    expect(dialog.getAllByText(size)).toHaveLength(1)
+    expect(dialog.getByText(url)).toBeTruthy()
+    expect(dialog.getByText(sha256)).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: en.install }))
+    expect(install).toHaveBeenCalledWith({
+      spec: url, archive: archive.install.archive, title: name, version: '1.0.0',
+    })
+    fireEvent.click(card(name).getByRole('button', { name: `View ${name}` }))
+    const detail = within(document.querySelector(`[data-market-detail="${name}"]`) as HTMLElement)
+    expect(detail.getByText(en.factDownload)).toBeTruthy()
+    expect(detail.getByText(size)).toBeTruthy()
+    expect(detail.getByText(en.factArchive)).toBeTruthy()
+    expect(detail.getByText(en.factSha256)).toBeTruthy()
+    expect(detail.getByText(url)).toBeTruthy()
+    expect(detail.getByText(sha256)).toBeTruthy()
   })
 
   it('sends typed text after a pause, ordered by relevance, and offers that order only with text', () => {

@@ -39,3 +39,14 @@ it.each([
   expect(entry.disabled).toBe(disabled)
   expect(entry.fiber !== undefined).toBe(!disabled)
 })
+
+it('includes plugin discovery in the standard Web and Desktop composition', () => {
+  const rows = loadOverlayPatches('browser-defaults', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
+    .flatMap(patch => patch.insert ?? [])
+  expect(rows.find(row => row.id === 'plugin-market')).toMatchObject({
+    name: '@deepseek-ai/dsh-plugin-market', disabled: expect.any(Object),
+  })
+  expect(rows.find(row => row.id === 'ui-plugin-market')).toMatchObject({
+    name: '@deepseek-ai/dsh-client-ui-plugin-market',
+  })
+})

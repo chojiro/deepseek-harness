@@ -79,7 +79,7 @@ export function presentedVersion(entry: MarketListingEntry): MarketListingVersio
 
 /** One fact about where an entry installs from, keyed for its localized label. */
 export interface SourceFact {
-  readonly kind: 'package' | 'registry' | 'repository' | 'commit' | 'directory'
+  readonly kind: 'package' | 'registry' | 'repository' | 'commit' | 'directory' | 'archive' | 'sha256'
   readonly value: string
 }
 
@@ -87,7 +87,8 @@ export interface SourceFact {
  * List where a version installs from, so users can check its origin before installing.
  * @param name - the entry's package name.
  * @param version - the version to install.
- * @returns the npm package and registry, or the repository, full commit, and package directory.
+ * @returns the npm package and registry, the repository, full commit, and package directory, or the archive URL and
+ *   SHA-256.
  */
 export function sourceFacts(name: string, version: MarketListingVersion): SourceFact[] {
   const { source } = version
@@ -97,11 +98,38 @@ export function sourceFacts(name: string, version: MarketListingVersion): Source
       ...source.registry === undefined ? [] : [{ kind: 'registry' as const, value: source.registry }],
     ]
   }
+  if (source.type === 'archive') {
+    return [
+      { kind: 'archive', value: source.url },
+      { kind: 'sha256', value: source.sha256 },
+    ]
+  }
   return [
     { kind: 'repository', value: source.url },
     { kind: 'commit', value: source.commit },
     ...source.path === undefined ? [] : [{ kind: 'directory' as const, value: source.path }],
   ]
+}
+
+/**
+ * Show an archive's exact transfer byte count and a readable rounded size for its locale. The exact byte count is
+ * retained in parentheses so a rounded unit never overstates the download.
+ * @param sizeBytes - exact archive byte length.
+ * @param language - active UI language.
+ * @returns the readable size and the exact localized byte count.
+ */
+export function formatDownloadSize(sizeBytes: number, language: string): string {
+  if (sizeBytes < 1000) {
+    return new Intl.NumberFormat(language, { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(sizeBytes)
+  }
+  const [unit, divisor] = sizeBytes < 1000 * 1000
+    ? ['kilobyte', 1000] as const
+    : ['megabyte', 1000 * 1000] as const
+  const readable = new Intl.NumberFormat(language, {
+    style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 1,
+  }).format(sizeBytes / divisor)
+  const exact = new Intl.NumberFormat(language, { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(sizeBytes)
+  return `${readable} (${exact})`
 }
 
 /**

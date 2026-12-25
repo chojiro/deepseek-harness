@@ -30,6 +30,7 @@ import type {} from '@deepseek-ai/dsh-hmr'
 import type { ProfileContext, ProfileManifest, RuntimeResolution } from '@deepseek-ai/dsh-app-boot'
 import type { PluginLocalizedMeta } from '@deepseek-ai/dsh-package-manifest'
 import { bundleManifest, readProfileRegistry, registryArguments, runProfilePnpm, saveManifest, viewProfilePackage } from './operations.ts'
+import { archivePinProblem, downloadVerifiedArchive, persistArchiveSource, type VerifiedArchive } from './archive.ts'
 import { classifyInstallFailure } from './install-failure.ts'
 import { officialBundleInstallTarget } from './official-install-target.ts'
 import { dependencySpec, InvalidInstallSpecError, parseInstallSpec, pinnedGitOrigin, type ParsedInstallSpec } from './install-spec.ts'
@@ -44,7 +45,7 @@ import { chooseGitTransport, sshGitSpec } from './git-transport.ts'
 import { newerVersions, VERSION_FIELDS, VERSION_LIST_FIELDS, versionFacts } from './versions.ts'
 import type {
   BundleDetail, BundleInfo, BundleRowInfo, ChangeResult, InspectOptions, InstallBundleOptions, ListBundlesOptions, ListVersionsOptions,
-  ManagementError,
+  FeatureReadiness, FeatureReadinessHandle, FeatureReadinessState, ManagementError,
   PackageResult, PluginChange, PluginEntryId, PluginInfo, PluginInstallCancellation, PluginInstallProgress, PluginInstallRequestId,
   PluginRegistries, PluginSpecInspection, PluginUpdateResult, PluginUpdateStep, PluginVersion, PluginVersionList, Registry,
   RegistryAttempt, UpdateBundleOptions,
@@ -376,6 +377,8 @@ export class PluginManager extends TypertRemoteService {
    */
   private readonly metas = new Map<string, PluginLocalizedMeta | undefined>()
   private metasResolution: RuntimeResolution | undefined
+  /** Readiness claims by package, with a fresh token for each registration so an old disposer cannot remove a newer claim. */
+  private readonly readiness = new Map<string, { readonly token: symbol; readonly readiness: FeatureReadiness }>()
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'pluginManager')
@@ -528,11 +531,51 @@ export class PluginManager extends TypertRemoteService {
     return Promise.resolve().then(() => this.listing(options?.names === undefined ? undefined : new Set(options.names)))
   }
 
+  /**
+   * Publish what a loaded feature can currently do. This is for the feature's owning plugin, not for package or
+   * management decisions; it changes no configuration and grants no permission. The returned handle must be disposed
+   * with the plugin's lifetime. Registering for an unknown package simply makes no listing change until it exists.
+   * @param name - package name the feature belongs to.
+   * @param state - current setup/availability state.
+   * @returns a handle that updates or withdraws this contribution.
+   */
+  registerFeatureReadiness(name: string, state: FeatureReadinessState): FeatureReadinessHandle {
+    const token = Symbol(name)
+    let active = true
+    const publish = (next: FeatureReadiness | undefined): void => {
+      const previous = this.readiness.get(name)
+      if (next === undefined) {
+        if (previous?.token === token) this.readiness.delete(name)
+      } else {
+        this.readiness.set(name, { token, readiness: next })
+      }
+      this.ownerContext.emit('plugin-manager/changed', { reason: 'plugin' })
+    }
+    publish({ state })
+    return {
+      update: (next) => {
+        if (!active) return
+        if (this.readiness.get(name)?.token === token && this.readiness.get(name)?.readiness.state === next) return
+        publish({ state: next })
+      },
+      dispose: () => {
+        if (!active) return
+        active = false
+        if (this.readiness.get(name)?.token === token) publish(undefined)
+      },
+    }
+  }
+
   /** The `listBundles()` records, limited to `only` when given; each named record equals its full-listing record. */
   private listing(only?: ReadonlySet<string>): BundleInfo[] {
     return this.readBundles(only).map((bundle) => {
       const target = updateRefusal(bundle, bundle.name)
-      return typeof target === 'string' ? bundle : { ...bundle, update: target.kind }
+      const readiness = this.readiness.get(bundle.name)?.readiness
+      const current = {
+        ...bundle,
+        ...readiness === undefined ? {} : { readiness },
+      }
+      return typeof target === 'string' ? current : { ...current, update: target.kind }
     })
   }
 
@@ -1041,7 +1084,8 @@ export class PluginManager extends TypertRemoteService {
    * `package.json` and `pnpm-lock.yaml` as they were; downloaded files can stay.
    * @param spec One package spec, including local paths relative to the invocation directory.
    * @param options Whether to activate the installed bundle (defaults to true), the request id a cancellation names,
-   * the pending build scripts to allow, whether to save an exact dependency, and the registry asked first.
+   * the pending build scripts to allow, whether to save an exact dependency, the registry asked first, and the catalog
+   * archive pin whose bytes are downloaded and verified before pnpm sees them.
    * @returns Package-manager diagnostics, the registries asked, and the observed activation outcome.
    */
   @Remote
@@ -1055,6 +1099,10 @@ export class PluginManager extends TypertRemoteService {
     }
     const result = this.change(async (result) => {
       if (spec.trim() === '' || spec.startsWith('-')) throw new ManagementFailure('invalid-spec')
+      if (options?.archive !== undefined
+        && (options.archive.url !== spec || archivePinProblem(options.archive) !== undefined)) {
+        throw new ManagementFailure('invalid-spec')
+      }
       if (stopped()) throw new InstallCancelledError()
       const before = readProfileManifest('dsh', this.profile.dir).dependencies ?? {}
       // With HMR, an installed package is removed before another version is installed, so its plugins stop first.
@@ -1069,6 +1117,7 @@ export class PluginManager extends TypertRemoteService {
       const files = await this.readRestoredFiles()
       let name: string
       let version: string | undefined
+      let archiveDirectory: string | undefined
       try {
         result.registries = []
         const parsed = parsedForRegistry(spec)
@@ -1103,6 +1152,18 @@ export class PluginManager extends TypertRemoteService {
         try { installSpec = await transport }
         finally { this.packageOperations.delete(transport) }
         if (stopped()) throw new InstallCancelledError()
+        let verifiedArchive: VerifiedArchive | undefined
+        if (options?.archive !== undefined) {
+          try {
+            verifiedArchive = await downloadVerifiedArchive(options.archive, this.profile.dir, signal)
+          } catch (error) {
+            if (stopped()) throw new InstallCancelledError()
+            throw error
+          }
+          archiveDirectory = verifiedArchive.directory
+          installSpec = verifiedArchive.spec
+          if (stopped()) throw new InstallCancelledError()
+        }
         // The last run is the result's; the registries asked stay listed whatever the outcome.
         const plan = registryPlan(options?.registry, await this.registries())
         let run: PackageResult | undefined
@@ -1132,7 +1193,7 @@ export class PluginManager extends TypertRemoteService {
           delete result.failedAt
           // A run this manager terminated got no answer from the registry at all, so no registry explains it.
           if (run.timedOut === true) break
-          const failedAt = attributeFailure(run.kind, run.output, parsedForRegistry(installSpec))
+          const failedAt = attributeFailure(run.kind, run.output, verifiedArchive === undefined ? parsedForRegistry(installSpec) : parsed)
           if (failedAt !== 'other') result.failedAt = failedAt
           if (failedAt !== 'registry' || index === plan.length - 1) break
         }
@@ -1165,12 +1226,21 @@ export class PluginManager extends TypertRemoteService {
         const compatibility = evaluatePluginCompatibility(manifest, readProfileVersionExemptions(this.profile.dir))
         if (compatibility !== undefined && !compatibility.exempted) throw new ManagementFailure('incompatible-version', [incompatiblePlugin(compatibility)])
         for (const file of bundlePatchPaths(dir, manifest.dsh.bundle)) loadOverlayPatches('dsh', file)
+        if (verifiedArchive !== undefined && options?.archive !== undefined) {
+          await persistArchiveSource(this.profile.dir, name, options.archive.url, verifiedArchive.integrity)
+        }
         version = manifest.version
         this.installedFrom.set(name, used)
       } catch (error) {
         // pnpm has exited by now, so the files it rewrote go back as they were.
         await this.restoreFiles(files)
         throw error
+      } finally {
+        if (archiveDirectory !== undefined) {
+          await rm(archiveDirectory, { recursive: true, force: true }).catch((error: unknown) => {
+            this.ownerContext.logger.warn('Could not remove the verified plugin archive download', error)
+          })
+        }
       }
       control.phase = 'applying'
       announce('applying')

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { MarketListingEntry, MarketListingVersion } from '@deepseek-ai/dsh-api-remotes/client'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import {
-  declaredQuery, displayDeclarations, indexLabel, indexMenuItems, INITIAL_QUERY, presentedVersion, sourceFacts, withText,
+  declaredQuery, displayDeclarations, formatDownloadSize, indexLabel, indexMenuItems, INITIAL_QUERY, presentedVersion,
+  sourceFacts, withText,
 } from '../src/client/presentation.ts'
 
 const resolveText = (text: LocalizedText): string => typeof text === 'string' ? text : text.zh ?? text.en
@@ -72,6 +73,26 @@ describe('sourceFacts', () => {
     expect(sourceFacts('dsh-a', git)).toEqual([{ kind: 'repository', value: 'https://github.com/o/r' }, { kind: 'commit', value: commit }])
     expect(sourceFacts('dsh-a', release('1.0.0', { source: { type: 'git', url: 'https://github.com/o/r', commit, path: 'packages/a' } })).at(-1))
       .toEqual({ kind: 'directory', value: 'packages/a' })
+    const sha256 = 'ab'.repeat(32)
+    const archive = release('1.0.0', {
+      source: { type: 'archive', url: 'https://cdn.example/a-1.0.0.tgz', sizeBytes: 12345, sha256 },
+    })
+    expect(sourceFacts('dsh-a', archive)).toEqual([
+      { kind: 'archive', value: 'https://cdn.example/a-1.0.0.tgz' },
+      { kind: 'sha256', value: sha256 },
+    ])
+  })
+})
+
+describe('formatDownloadSize', () => {
+  it('shows a readable decimal unit with the exact localized byte count', () => {
+    expect(formatDownloadSize(512, 'en')).toContain('512')
+    const kilobytes = formatDownloadSize(12345, 'en')
+    expect(kilobytes).toContain('12.3')
+    expect(kilobytes).toContain('12,345')
+    const megabytes = formatDownloadSize(5 * 1024 * 1024, 'en')
+    expect(megabytes).toContain('5.2')
+    expect(megabytes).toContain('5,242,880')
   })
 })
 
