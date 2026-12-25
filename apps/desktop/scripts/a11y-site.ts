@@ -6,6 +6,7 @@ const UPSTREAM = 'https://github.com/deepseek-ai/deepseek-harness'
 const ROOT = DSH_A11Y_UPDATE_PATH
 const DOWNLOADS = `${ROOT}downloads/`
 const PLUGINS = `${ROOT}plugins/`
+const GUIDES = `${ROOT}guides/`
 const FEED = `${ROOT}stable.json`
 const RELEASE_NOTES = `${ROOT}release-notes/`
 const RELEASES = `${DSH_A11Y_PUBLIC_GITHUB_URL}/releases`
@@ -110,6 +111,7 @@ function frame(title: string, description: string, body: string, githubUrl: stri
           <li><a href="${DOWNLOADS}">Downloads</a></li>
           <li><a href="${RELEASE_NOTES}">Release notes</a></li>
           <li><a href="${PLUGINS}">Plugins</a></li>
+          <li><a href="${GUIDES}">Guides</a></li>
         </ul>
       </nav>
     </header>
@@ -277,6 +279,148 @@ export function renderA11yPlugins(githubUrl: string | undefined): string {
       ${PLUGIN_INSTALL}
     </main>`
   return frame('Plugins — DSH A11y', 'Optional plugins for DSH A11y.', body, githubUrl)
+}
+
+/**
+ * Render the guides index: a short explanation and linked guide headings.
+ * @param githubUrl - Public DSH A11y repository.
+ * @returns A complete static page.
+ */
+export function renderA11yGuides(githubUrl: string | undefined): string {
+  const body = `<main class="wrap">
+      <h1>Guides</h1>
+      <p class="lede">Short explanations of how DSH A11y behaves and how to change it.</p>
+      <ul class="plugin-list">
+        <li>
+          <h2><a href="${GUIDES}screen-reader-basics/">Using DSH A11y with a screen reader</a></h2>
+          <p>How message headings and working-step buttons work, and where to change what is shown.</p>
+        </li>
+        <li>
+          <h2><a href="${GUIDES}work-details/">Work details</a></h2>
+          <p>What the Compact, Standard, Detailed and Verbose choices show, and which is the default.</p>
+        </li>
+        <li>
+          <h2><a href="${GUIDES}replies-after-collapse/">Replies after collapse</a></h2>
+          <p>How to find this setting, what the default choice means, and when it applies.</p>
+        </li>
+      </ul>
+    </main>`
+  return frame('Guides — DSH A11y', 'Short guides to DSH A11y settings and ways of working.', body, githubUrl)
+}
+
+/**
+ * Render a general guide to moving through a conversation with a screen reader.
+ * @param githubUrl - Public DSH A11y repository.
+ * @returns A complete static page.
+ */
+export function renderScreenReaderGuide(githubUrl: string | undefined): string {
+  const body = `<main class="wrap">
+      <a class="back" href="${GUIDES}">Back to all guides</a>
+      <h1>Using DSH A11y with a screen reader</h1>
+      <p class="lede">How messages and working steps are announced, and where to change what is shown.</p>
+      <section aria-labelledby="messages">
+        <h2 id="messages">Moving between messages</h2>
+        <p>Each user message and each visible assistant reply has a heading. These headings are not shown on screen; a screen reader announces them as “User message” and “Assistant message”. Use your screen reader's heading navigation to move between messages.</p>
+        <p>Reasoning and tool calls do not have message headings. This keeps heading navigation to messages you wrote and replies you can read.</p>
+      </section>
+      <section aria-labelledby="working-steps">
+        <h2 id="working-steps">Opening working steps</h2>
+        <p>DSH A11y groups working steps such as reasoning, searches and tool calls. Each group has a button that summarizes what happened, for example “Analysis completed” or “Called tools, read files, searched code, etc.” Your screen reader announces whether the button is collapsed or expanded. Press Enter or Space to open or close that group.</p>
+        <p>After an answer is finished, a “Completed” button may hide its working steps. Open it to show them again.</p>
+      </section>
+      <section aria-labelledby="settings">
+        <h2 id="settings">Settings that change what is visible</h2>
+        <p>Open <strong>Settings → General</strong> and look for <strong>Work details</strong> and <strong>Replies after collapse</strong>.</p>
+        <ul>
+          <li><a href="${GUIDES}work-details/">Work details</a> controls how much of the working steps are shown.</li>
+          <li><a href="${GUIDES}replies-after-collapse/">Replies after collapse</a> controls whether every assistant reply stays visible when a finished answer's working steps are collapsed.</li>
+        </ul>
+        <p>The settings are saved separately for each profile.</p>
+      </section>
+      <section aria-labelledby="defaults">
+        <h2 id="defaults">Defaults for a new profile</h2>
+        <p>On DSH A11y Desktop, <strong>Work details</strong> starts on <strong>Standard</strong> and <strong>Replies after collapse</strong> starts on <strong>All replies</strong>. With these defaults, a finished answer starts with its working steps collapsed, while every assistant reply stays visible.</p>
+        <p>If an earlier reply is hidden under <strong>Final answer only</strong>, expand <strong>Completed</strong> to make it available again.</p>
+      </section>
+    </main>`
+  return frame('Using DSH A11y with a screen reader — guides',
+    'How message headings, working-step buttons and their settings work with a screen reader.', body, githubUrl)
+}
+
+/**
+ * Render the guide for the Work details display modes.
+ * @param githubUrl - Public DSH A11y repository.
+ * @returns A complete static page.
+ */
+export function renderWorkDetailsGuide(githubUrl: string | undefined): string {
+  const body = `<main class="wrap">
+      <a class="back" href="${GUIDES}">Back to all guides</a>
+      <h1>Work details</h1>
+      <p class="lede">Choose how much detail DSH A11y shows for the steps the assistant takes before and alongside its reply.</p>
+      <section aria-labelledby="find-it">
+        <h2 id="find-it">Where to find it</h2>
+        <p>Open <strong>Settings → General</strong> and find <strong>Work details</strong>.</p>
+      </section>
+      <section aria-labelledby="modes">
+        <h2 id="modes">What the modes mean</h2>
+        <h3>Compact</h3>
+        <p>Each group of working steps has a short summary button. Its contents start collapsed, and reasoning previews are hidden. This shows the least detail.</p>
+        <h3>Standard</h3>
+        <p>Group buttons include live detail while the assistant works. Their contents start collapsed. A reasoning preview shows its first line. This is the default for DSH A11y Desktop.</p>
+        <h3>Detailed</h3>
+        <p>While the assistant is working, the groups of steps are shown directly instead of behind group buttons. When the answer is finished, the group buttons come back and their contents start collapsed. A reasoning preview shows its first line.</p>
+        <h3>Verbose</h3>
+        <p>Working steps are not put behind group buttons. A finished answer stays open with its working-step rows visible. Individual reasoning and tool details still start collapsed and are opened separately. There is no <strong>Completed</strong> button for collapsing the steps, and <strong>Replies after collapse</strong> is hidden because nothing is collapsed.</p>
+      </section>
+      <section aria-labelledby="when">
+        <h2 id="when">When a finished answer collapses</h2>
+        <p>The separate <strong>Collapse work details</strong> setting controls when an answer collapses. <strong>On completion</strong> (the default) collapses it as soon as the answer finishes. <strong>On next message</strong> waits until you send your next message.</p>
+      </section>
+      <section aria-labelledby="unchanged">
+        <h2 id="unchanged">What these choices do not change</h2>
+        <p>Changing Work details only changes what is shown; the conversation itself is unchanged. These preferences are saved separately for each profile.</p>
+      </section>
+    </main>`
+  return frame('Work details — DSH A11y guides',
+    'What the Work details modes show and which one is the default.', body, githubUrl)
+}
+
+/**
+ * Render the guide for which Assistant replies stay visible after collapse.
+ * @param githubUrl - Public DSH A11y repository.
+ * @returns A complete static page.
+ */
+export function renderRepliesAfterCollapseGuide(githubUrl: string | undefined): string {
+  const body = `<main class="wrap">
+      <a class="back" href="${GUIDES}">Back to all guides</a>
+      <h1>Replies after collapse</h1>
+      <p class="lede">Choose which assistant replies stay visible after DSH A11y collapses the working steps of a finished answer.</p>
+      <section aria-labelledby="find-it">
+        <h2 id="find-it">Where to find it</h2>
+        <p>Open <strong>Settings → General</strong> and find <strong>Replies after collapse</strong>.</p>
+      </section>
+      <section aria-labelledby="all-replies">
+        <h2 id="all-replies">All replies (the default)</h2>
+        <p>All assistant replies stay visible. The <strong>Completed</strong> button hides only the working steps, such as reasoning and tool calls.</p>
+        <p>This is what DSH A11y uses when you have not chosen a setting, including on a new profile. Screen readers can use heading navigation to move between every visible assistant reply: each one has an <strong>Assistant message</strong> heading that is announced by the screen reader.</p>
+      </section>
+      <section aria-labelledby="final-answer">
+        <h2 id="final-answer">Final answer only</h2>
+        <p>Earlier assistant replies are hidden together with the working steps. Only the final answer stays visible.</p>
+        <p>This makes the conversation shorter, but screen-reader heading navigation skips those hidden replies. To read an earlier reply, expand <strong>Completed</strong>; the reply and its heading become available again.</p>
+      </section>
+      <section aria-labelledby="saved">
+        <h2 id="saved">Does the choice carry over?</h2>
+        <p>No. DSH A11y saves this choice separately for each profile. Changing it in one profile does not change another.</p>
+      </section>
+      <section aria-labelledby="work-details">
+        <h2 id="work-details">How Work details affects it</h2>
+        <p>This setting applies when <a href="${GUIDES}work-details/">Work details</a> is set to Compact, Standard or Detailed. Those modes can collapse the working steps of a finished answer.</p>
+        <p>With Work details set to Verbose, working steps are never collapsed. This setting is hidden and has no effect; all replies stay visible.</p>
+      </section>
+    </main>`
+  return frame('Replies after collapse — DSH A11y guides',
+    'How the Replies after collapse setting works and what its default means.', body, githubUrl)
 }
 
 function pluginPage(title: string, description: string, guide: string, githubUrl: string | undefined): string {

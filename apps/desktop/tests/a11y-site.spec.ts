@@ -4,10 +4,14 @@ import type { DshA11yUpdatePayload } from '../src/updates/a11y/manifest.ts'
 import { releaseNotesFragment } from '../scripts/a11y-release-notes.ts'
 import {
   renderA11yDownloads,
+  renderA11yGuides,
   renderA11yHome,
   renderA11yPlugins,
   renderA11yReleaseNotes,
+  renderRepliesAfterCollapseGuide,
+  renderScreenReaderGuide,
   renderSignetMemory,
+  renderWorkDetailsGuide,
   renderWorkspaceHistory,
 } from '../scripts/a11y-site.ts'
 
@@ -40,6 +44,7 @@ describe('DSH A11y public pages', () => {
     expect(page).toContain('<strong>1.0.1</strong> for Windows x64')
     expect(page).toContain('href="/dsh-a11y/downloads/"')
     expect(page).toContain('href="/dsh-a11y/release-notes/"')
+    expect(page).toContain('href="/dsh-a11y/guides/"')
     expect(page).toContain('<h2 id="install">Install in three steps</h2>')
     expect(page).toContain('<h2 id="plugins">Plugins</h2>')
     expect(page).not.toContain(payload.artifacts[0]!.url)
@@ -63,6 +68,57 @@ describe('DSH A11y public pages', () => {
     expect(page).toContain(payload.artifacts[0]!.sha256)
     expect(page).toContain('Release notes for 1.0.1')
     expect(page).toContain('<details>')
+  })
+
+  it('lists guides as linked headings with a quick description under each one', () => {
+    const page = renderA11yGuides(undefined)
+    expect(page).toContain('<h1>Guides</h1>')
+    const screenReader = page.indexOf('<h2><a href="/dsh-a11y/guides/screen-reader-basics/">Using DSH A11y with a screen reader</a></h2>')
+    const workDetails = page.indexOf('<h2><a href="/dsh-a11y/guides/work-details/">Work details</a></h2>')
+    const replies = page.indexOf('<h2><a href="/dsh-a11y/guides/replies-after-collapse/">Replies after collapse</a></h2>')
+    expect(screenReader).toBeGreaterThan(-1)
+    expect(workDetails).toBeGreaterThan(screenReader)
+    expect(replies).toBeGreaterThan(workDetails)
+    expect(page).toContain('How message headings and working-step buttons work, and where to change what is shown.')
+    expect(page).toContain('What the Compact, Standard, Detailed and Verbose choices show, and which is the default.')
+    expect(page).toContain('How to find this setting, what the default choice means, and when it applies.')
+    expect(page).toContain('href="/dsh-a11y/guides/"')
+  })
+
+  it('gives a plain-language screen-reader guide with message, work-step and default information', () => {
+    const page = renderScreenReaderGuide(undefined)
+    expect(page).toContain('<h1>Using DSH A11y with a screen reader</h1>')
+    expect(page).toContain('Each user message and each visible assistant reply has a heading.')
+    expect(page).toContain('Press Enter or Space')
+    expect(page).toContain('<strong>Work details</strong> starts on <strong>Standard</strong>')
+    expect(page).toContain('<strong>Replies after collapse</strong> starts on <strong>All replies</strong>')
+    expect(page).toContain('href="/dsh-a11y/guides/work-details/"')
+    expect(page).toContain('href="/dsh-a11y/guides/replies-after-collapse/"')
+  })
+
+  it('explains each Work details mode and the default without internal setting names', () => {
+    const page = renderWorkDetailsGuide(undefined)
+    expect(page).toContain('<h1>Work details</h1>')
+    for (const heading of ['Compact', 'Standard', 'Detailed', 'Verbose']) expect(page).toContain(`<h3>${heading}</h3>`)
+    expect(page).toContain('This is the default for DSH A11y Desktop.')
+    expect(page).toContain('On completion')
+    expect(page).toContain('On next message')
+    expect(page).not.toContain('transcriptView')
+  })
+
+  it('explains the Replies after collapse setting, its default, and its screen-reader effect', () => {
+    const page = renderRepliesAfterCollapseGuide(undefined)
+    expect(page).toContain('<h1>Replies after collapse</h1>')
+    expect(page).toContain('Settings → General')
+    expect(page).toContain('All replies (the default)')
+    expect(page).toContain('Final answer only')
+    expect(page).toContain('Screen readers can use heading navigation')
+    expect(page).toContain('separately for each profile')
+    expect(page).toContain('href="/dsh-a11y/guides/"')
+    expect(page).toContain('How Work details affects it')
+    expect(page).toContain('Compact, Standard or Detailed')
+    expect(page).toContain('With Work details set to Verbose')
+    expect(page).not.toContain('foldedReplies')
   })
 
   it('includes the GitHub link only when a public repository URL is supplied', () => {
