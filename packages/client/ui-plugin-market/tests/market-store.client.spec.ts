@@ -72,11 +72,15 @@ describe('DiscoverController', () => {
     face.ensure()
     expect(snapshot().status).toBe('loading')
     await vi.waitFor(() => { expect(snapshot().listing?.status).toBe('ready') })
+    await vi.waitFor(() => { expect(snapshot().indexes[1]).toEqual({ url: B, title: 'B' }) })
     face.ensure()
     expect(market.listIndexes).toHaveBeenCalledOnce()
     expect(snapshot()).toMatchObject({ status: 'ready', selected: A, listing: { url: A, value: { title: 'A' } } })
-    expect(snapshot().indexes).toEqual([{ url: A, title: 'A', description: 'Desc' }, { url: B }])
-    expect(market.search).toHaveBeenCalledExactlyOnceWith(A, FIRST_PAGE)
+    expect(snapshot().indexes).toEqual([{ url: A, title: 'A', description: 'Desc' }, { url: B, title: 'B' }])
+    expect(market.search.mock.calls).toEqual([
+      [A, FIRST_PAGE],
+      [B, { sort: { kind: 'index' }, offset: 0, limit: 1 }],
+    ])
     expect(snapshot().listing?.value?.entries.map(entry => entry.name)).toEqual(['publisher-first', 'more-downloads'])
     expect(face.hooks.locale.getSnapshot().active).toBeTypeOf('string')
   })
@@ -113,7 +117,7 @@ describe('DiscoverController', () => {
     face.select(A)
     slow.resolve({ ok: true, value: listing(B, 'late') })
     await vi.waitFor(() => { expect(snapshot().listing).toMatchObject({ url: A, status: 'ready' }) })
-    expect(snapshot().indexes[1]).toEqual({ url: B })
+    expect(snapshot().indexes[1]).toEqual({ url: B, title: 'B' })
   })
 
   it('refresh, search, and more do nothing without a selection, and an empty source list clears the listing', async () => {
@@ -252,7 +256,7 @@ describe('DiscoverController', () => {
   })
 
   it('reacts to Host changes only after the first render', async () => {
-    const { controller, face, market, snapshot } = setup()
+    const { controller, face, market, snapshot } = setup([{ url: A }])
     controller.sourcesChanged()
     controller.bundlesChanged()
     expect(market.listIndexes).not.toHaveBeenCalled()

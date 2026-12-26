@@ -321,6 +321,23 @@ export class DiscoverController {
     this.patch({ status: 'ready', indexes, selected, ...indexes.length === 0 ? { editing: false } : {} })
     if (selected === null) this.patch({ listing: null })
     else if (selected !== this.state().listing?.url) void this.load(selected, INITIAL_QUERY, PAGE_SIZE, false)
+    for (const index of indexes) {
+      if (index.url !== selected && index.title === undefined) void this.loadIndexTitle(index.url, read)
+    }
+  }
+
+  /** Read one page so the selector can name an index that no earlier read has titled. */
+  private async loadIndexTitle(url: string, read: number): Promise<void> {
+    const answer = await this.page(url, INITIAL_QUERY, 0, 1, undefined, false)
+    if (this.disposed || read !== this.indexRead || !answer.ok) return
+    this.patch({
+      indexes: this.state().indexes.map(index => index.url === url
+        ? {
+          ...index, title: answer.value.title,
+          ...answer.value.description === undefined ? {} : { description: answer.value.description },
+        }
+        : index),
+    })
   }
 
   /**
