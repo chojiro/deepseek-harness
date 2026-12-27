@@ -22,6 +22,8 @@ jobs:
       DSH_DESKTOP_APP_ID: io.github.chojiro.dsha11y
       DSH_DESKTOP_UNSIGNED: '1'
       DSH_CLIENT_TITLE: DSH A11y
+      # VS 2026 on windows-latest treats the experimental coroutine header's deprecation as an error.
+      CL: '/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'
     steps:
       - uses: actions/checkout@v7.0.1
         with:
