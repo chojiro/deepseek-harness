@@ -43,6 +43,12 @@ jobs:
           }
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Output "Building DSH A11y $version from ${{ github.sha }}"
+      - name: Create unsigned Windows packaging settings
+        run: |
+          @'
+          DSH_DESKTOP_APP_ID=io.github.chojiro.dsha11y
+          DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL=3
+          '@ | Set-Content -Path apps/desktop/.env.windows -Encoding utf8
       - name: Build the desktop payload
         run: |
           pnpm --dir apps/desktop run package:win:x64:unsigned -- --build-version '${{ steps.version.outputs.version }}'
