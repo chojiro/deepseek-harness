@@ -194,7 +194,7 @@ export function apply(ctx) {
     const pluginResponse = await fetch(new URL('/desktop-smoke', ready.url), { headers: { cookie } })
     const pluginBody = await pluginResponse.text()
     if (pluginResponse.status !== 200 || pluginBody !== 'plugin route ready') {
-      throw new Error(`desktop runtime: plugin HTTP route failed: ${pluginResponse.status} ${pluginBody.slice(0, 500)}`)
+      throw new Error(`desktop runtime: plugin HTTP route failed: ${pluginResponse.status} ${pluginBody.slice(0, 500)}\n${host.diagnosticStderr()}`)
     }
     const installation = await fetch(new URL('/desktop-smoke-install', ready.url), {
       headers: { cookie }, signal: AbortSignal.timeout(120_000),

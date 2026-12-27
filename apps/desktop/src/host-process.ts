@@ -435,6 +435,14 @@ export class DesktopHostProcess {
     }
   }
 
+  /**
+   * Return a bounded tail of Host stderr for isolated build-time diagnostics.
+   * @returns The latest captured stderr, or an empty string.
+   */
+  diagnosticStderr(): string {
+    return this.stderr.slice(-4000)
+  }
+
   private fail(error: Error): void {
     if (this.runId !== undefined) Object.assign(error, { hostRunId: this.runId })
     this.options.onPlatformSession?.(null)
