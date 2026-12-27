@@ -54,6 +54,10 @@
       - listitem:
         - button "Edit shortcut for Close current page or window"
         - text: Close current page or window Ctrl + Alt + W
+      - listitem: Move focus between sections F6 Shift+F6
+      - listitem:
+        - button "Edit shortcut for Focus session list"
+        - text: Focus session list Ctrl + Shift + E
       - listitem:
         - button "Edit shortcut for Toggle read/unread"
         - text: Toggle read/unread Ctrl + Shift + U

@@ -252,6 +252,19 @@ describe('AppFrame', () => {
     expect(getByTestId('rightbar-content')).toBeTruthy()
   })
 
+  it('marks only the sidebar, main column, and right column while each is shown', () => {
+    const { frame, instance } = mountFrame()
+    expect(frame.querySelector('[data-focus-section="sidebar"]')).toBeTruthy()
+    expect(frame.querySelector('[data-focus-section="main"]')).toBeTruthy()
+    expect(frame.querySelector('[data-focus-section="rightbar"]')).toBeNull()
+    act(() => { instance.actions.openRightbar(true, false) })
+    expect(frame.querySelector('[data-focus-section="rightbar"]')).toBeTruthy()
+    act(() => { instance.actions.toggleSidebar() })
+    expect(frame.querySelector('[data-focus-section="sidebar"]')).toBeNull()
+    act(() => { instance.actions.closeRightbar() })
+    expect(frame.querySelector('[data-focus-section="rightbar"]')).toBeNull()
+  })
+
   it.each([1920, 390])('keeps Windows caption controls mounted at %ipx with a zero-width collapsed column', (width) => {
     document.documentElement.setAttribute('data-windows-titlebar', '')
     try {

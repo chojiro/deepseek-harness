@@ -2201,6 +2201,30 @@ describe('WorkspaceBrowser', () => {
     }
   })
 
+  it('focuses the active session row from a focus-list request and expands a closed sidebar first', () => {
+    vi.useFakeTimers()
+    try {
+      const expandSidebar = vi.fn()
+      const b = mount({
+        wide: false,
+        expandSidebar,
+        useSessions: hook(sessionState([summary('current', 20), summary('other', 10)], { main: sid('current') })),
+        useWorkspaces: hook(workspaceState([workspace('alpha', ['current', 'other'])])),
+      })
+      act(() => { b.store.actions.setGroupExpanded('alpha', true) })
+      act(() => { b.controls.focusList() })
+      expect(expandSidebar).toHaveBeenCalledOnce()
+      rerender(b, { wide: true })
+      act(() => { vi.advanceTimersByTime(300) })
+      const active = document.activeElement
+      expect(active).toBeInstanceOf(HTMLElement)
+      expect((active as HTMLElement).getAttribute('role')).toBe('treeitem')
+      expect((active as HTMLElement).getAttribute('data-tree-key')).toBe('session:current')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps the rail-opened search expanded when the initiating click reaches document', () => {
     vi.useFakeTimers()
     try {

@@ -1253,12 +1253,20 @@ export function WorkspaceBrowser({
   })
   const searchRoot = useRef<HTMLDivElement | null>(null)
   const searchInput = useRef<HTMLInputElement | null>(null)
+  const rootRef = useRef<HTMLDivElement | null>(null)
   // The list area is this section's own vertical scroller; the sidebar hands wheel
   // scrolling over its viewport to it once the navigation has moved away.
   const { bindScrollerRef } = useSectionScroller()
   const focusSearch = useCallback(() => {
     searchInput.current?.focus({ preventScroll: true })
   }, [])
+  const focusList = useCallback((): void => {
+    const area = rootRef.current?.querySelector<HTMLElement>('[data-sidebar-list-area]')
+    const target = area?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')
+      ?? area?.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])')
+    target?.focus()
+  }, [])
+  const [focusListOnExpand, setFocusListOnExpand] = useState(false)
   // Section-header ＋ opens the picker menu (same popover in wide and rail
   // states; the menu anchors on this button).
   const wsPickerOpen = shortcutState.addRequested
@@ -1305,6 +1313,20 @@ export function WorkspaceBrowser({
       expandSidebar()
     } else focusSearch()
   }, [shortcutState.searchRequest, focusSearch])
+  useEffect(() => {
+    if (shortcutState.focusListRequest === 0) return
+    expandSidebar()
+    if (wide) focusList()
+    else setFocusListOnExpand(true)
+  }, [shortcutState.focusListRequest, focusList])
+  useEffect(() => {
+    if (!wide || !focusListOnExpand) return
+    const timer = window.setTimeout(() => {
+      focusList()
+      setFocusListOnExpand(false)
+    }, EXPAND_SLIDE_MS)
+    return () => { window.clearTimeout(timer) }
+  }, [wide, focusListOnExpand, focusList])
 
   useEffect(() => {
     if (!wide || !searchExpanded || searchOnExpand) return
@@ -1385,7 +1407,7 @@ export function WorkspaceBrowser({
   }, [closeAddWorkspace, startSession])
   const closePicker = useCallback((): void => { closeAddWorkspace() }, [closeAddWorkspace])
   return (
-    <div className={clsx(css.root, !wide && css.rail)}>
+    <div ref={rootRef} className={clsx(css.root, !wide && css.rail)}>
       <div className={clsx(css.sectionHeader, wide && searchSpacingMotionEnabled && css.searchSpacingMotion)} data-sidebar-workspace-header="">
         {wide && (
           <span className={clsx(css.sectionLabel, css.wide, searchExpanded && css.sectionLabelHidden)}>

@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { TreeItem, TreeView } from '../src/client/Tree.tsx'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 function MockTree({ onActivate = vi.fn() }: { onActivate?: (key: string) => void }) {
   const [expanded, setExpanded] = useState(true)
@@ -32,6 +35,14 @@ function MockTree({ onActivate = vi.fn() }: { onActivate?: (key: string) => void
       </TreeItem>
       <TreeItem itemKey="workspace:beta" label="beta" actions={<button type="button">Rename workspace</button>} />
       <TreeItem itemKey="session:disabled" label="disabled" disabled />
+    </TreeView>
+  )
+}
+
+function NameTree({ names }: { names: readonly string[] }) {
+  return (
+    <TreeView label="Names">
+      {names.map(name => <TreeItem key={name} itemKey={name} label={name} />)}
     </TreeView>
   )
 }
@@ -230,5 +241,63 @@ describe('TreeView and TreeItem', () => {
     fireEvent.click(within(target).getByText('local'))
     expect(local).toHaveBeenCalledOnce()
     expect(onActivate).not.toHaveBeenCalled()
+  })
+
+  it('moves by the typed label prefix and starts a new search after the interval', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    render(<NameTree names={['alpha', 'New session', 'Notes', 'nova', 'nvidia', 'nectar', 'beta']} />)
+    const alpha = screen.getByRole('treeitem', { name: 'alpha' })
+    alpha.focus()
+    fireEvent.keyDown(alpha, { key: 'n' })
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'New session' }))
+    fireEvent.keyDown(document.activeElement!, { key: 'v' })
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'nvidia' }))
+    now.mockReturnValue(1601)
+    fireEvent.keyDown(document.activeElement!, { key: 'n' })
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'nectar' }))
+  })
+
+  it('cycles matching labels when the same character is repeated', () => {
+    render(<NameTree names={['alpha', 'apple', 'apricot', 'beta']} />)
+    const alpha = screen.getByRole('treeitem', { name: 'alpha' })
+    alpha.focus()
+    fireEvent.keyDown(alpha, { key: 'a' })
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'apple' }))
+    fireEvent.keyDown(document.activeElement!, { key: 'a' })
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'apricot' }))
+    fireEvent.keyDown(document.activeElement!, { key: 'a' })
+    expect(document.activeElement).toBe(alpha)
+  })
+
+  it('skips disabled and hidden labels and leaves modified keys to the window', () => {
+    render(
+      <TreeView label="Names">
+        <TreeItem itemKey="alpha" label="alpha" />
+        <TreeItem itemKey="apple" label="apple" disabled />
+        <div hidden><TreeItem itemKey="august" label="august" /></div>
+        <TreeItem itemKey="apricot" label="apricot" />
+        <TreeItem itemKey="beta" label="beta" />
+      </TreeView>,
+    )
+    const alpha = screen.getByRole('treeitem', { name: 'alpha' })
+    alpha.focus()
+    expect(fireEvent.keyDown(alpha, { key: 'a', ctrlKey: true })).toBe(true)
+    expect(document.activeElement).toBe(alpha)
+    expect(fireEvent.keyDown(alpha, { key: 'a' })).toBe(false)
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'apricot' }))
+  })
+
+  it('starts a new search after an unmatched character and clears the buffer on navigation', () => {
+    render(<NameTree names={['alpha', 'beta', 'bravo', 'charlie', 'romeo']} />)
+    const alpha = screen.getByRole('treeitem', { name: 'alpha' })
+    alpha.focus()
+    fireEvent.keyDown(alpha, { key: 'z' })
+    expect(document.activeElement).toBe(alpha)
+    fireEvent.keyDown(alpha, { key: 'b' })
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'beta' }))
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'bravo' }))
+    fireEvent.keyDown(document.activeElement!, { key: 'r' })
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'romeo' }))
   })
 })

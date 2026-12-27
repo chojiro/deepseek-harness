@@ -6,6 +6,9 @@ import type { HTMLAttributes, KeyboardEvent, MouseEvent, ReactNode, Ref } from '
 import clsx from 'clsx'
 import css from './Tree.module.css'
 
+/** How long typed characters combine into one label prefix. */
+const TYPEAHEAD_RESET_MS = 600
+
 interface TreeViewContextValue {
   readonly activeKey: string | undefined
   readonly setActiveKey: (key: string) => void
@@ -13,6 +16,8 @@ interface TreeViewContextValue {
   readonly focusParent: (key: string) => void
   readonly focusRelative: (currentKey: string, delta: number | 'first' | 'last') => void
   readonly focusFirstChild: (parentKey: string) => void
+  readonly typeahead: (currentKey: string, character: string) => void
+  readonly resetTypeahead: () => void
 }
 
 interface TreeItemPlacement {
@@ -29,7 +34,13 @@ const TreeItemPlacementContext = createContext<TreeItemPlacement>({ level: 1 })
 
 function treeItems(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))
-    .filter(item => item.closest('[aria-hidden="true"], [inert]') === null)
+    .filter(item => item.closest('[aria-hidden="true"], [inert], [hidden]') === null)
+}
+
+/** Lowercased visible label text used for prefix matching. */
+function treeItemLabel(item: HTMLElement): string {
+  const label = item.querySelector<HTMLElement>('[data-tree-label]')?.textContent
+  return label === undefined ? '' : label.trim().toLowerCase()
 }
 
 /** Props for the tree container. */
@@ -53,10 +64,12 @@ export function TreeView({
 }: TreeViewProps): ReactNode {
   const rootRef = useRef<HTMLDivElement>(null)
   const [activeKey, setActiveKeyState] = useState<string>()
+  const typeaheadSearch = useRef<{ query: string; at: number } | undefined>(undefined)
   const setActiveKey = useCallback((key: string): void => {
     setActiveKeyState(key)
     onActiveKeyChange?.(key)
   }, [onActiveKeyChange])
+  const resetTypeahead = useCallback((): void => { typeaheadSearch.current = undefined }, [])
 
   const focusKey = useCallback((key: string): void => {
     const root = rootRef.current
@@ -112,6 +125,39 @@ export function TreeView({
     }
   }, [setActiveKey])
 
+  const typeahead = useCallback((currentKey: string, character: string): void => {
+    const root = rootRef.current
+    if (root === null) return
+    const items = treeItems(root)
+    const current = items.findIndex(item => item.dataset.treeKey === currentKey)
+    if (current < 0) return
+    const now = Date.now()
+    const previous = typeaheadSearch.current
+    const continuing = previous !== undefined && now - previous.at <= TYPEAHEAD_RESET_MS
+    const first = character.toLowerCase()
+    let query = continuing ? previous.query + first : first
+    const find = (start: number, value: string): number => {
+      for (let offset = 0; offset < items.length; offset += 1) {
+        const index = (start + offset) % items.length
+        const item = items[index]
+        if (item !== undefined && treeItemLabel(item).startsWith(value)) return index
+      }
+      return -1
+    }
+    // A growing prefix may keep its current match; a fresh search advances past it.
+    let match = find(continuing ? current : (current + 1) % items.length, query)
+    if (match < 0 && continuing) {
+      // A repeated or unmatched character starts a one-character search at the next item.
+      query = first
+      match = find((current + 1) % items.length, query)
+    }
+    if (match < 0) { typeaheadSearch.current = undefined; return }
+    const target = items[match]
+    if (target === undefined) return
+    if (target !== items[current]) target.focus()
+    typeaheadSearch.current = { query, at: now }
+  }, [])
+
   const pendingDefaultActiveKey = useRef(defaultActiveKey)
 
   useLayoutEffect(() => {
@@ -135,8 +181,8 @@ export function TreeView({
   }, [activeKey, children, defaultActiveKey, setActiveKey])
 
   const value = useMemo<TreeViewContextValue>(() => ({
-    activeKey, setActiveKey, focusKey, focusParent, focusRelative, focusFirstChild,
-  }), [activeKey, focusFirstChild, focusKey, focusParent, focusRelative, setActiveKey])
+    activeKey, setActiveKey, focusKey, focusParent, focusRelative, focusFirstChild, typeahead, resetTypeahead,
+  }), [activeKey, focusFirstChild, focusKey, focusParent, focusRelative, setActiveKey, typeahead, resetTypeahead])
 
   return (
     <div className={className} ref={rootRef} role="tree" aria-label={label}>
@@ -213,7 +259,14 @@ export function TreeItem({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.target !== event.currentTarget || disabled === true
-      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      || event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.key.length === 1 && event.key !== ' ' && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      tree.typeahead(itemKey, event.key)
+      return
+    }
+    tree.resetTypeahead()
+    if (event.shiftKey) return
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault()
@@ -299,6 +352,7 @@ export function TreeItem({
         onFocus={(event) => {
           if (event.target !== event.currentTarget) return
           externalFocus?.(event)
+          tree.resetTypeahead()
           tree.setActiveKey(itemKey)
         }}
         onKeyDown={(event) => {

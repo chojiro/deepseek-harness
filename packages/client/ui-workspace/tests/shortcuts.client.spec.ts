@@ -101,17 +101,27 @@ describe('workspace shortcut ownership', () => {
   it('registers commands with Desktop and Web defaults and removes registrations with the plugin', async () => {
     const b = await bench()
     expect(b.registry.catalog.getSnapshot().map(row => row.id)).toEqual([
-      'session.new', 'session.search', 'workspace.add', 'session.rename', 'session.fork', 'session.archive',
+      'session.new', 'session.search', 'session.focusList', 'workspace.add', 'session.rename', 'session.fork', 'session.archive',
       'session.toggleRead',
     ])
     expect(b.registry.catalog.getSnapshot().every(row => row.keys.length > 0)).toBe(true)
     const web = await bench('web')
     expect(web.registry.catalog.getSnapshot().map(row => row.aria)).toEqual([
-      'Alt+Meta+N', 'Alt+Meta+K', 'Alt+Meta+O', 'Alt+Meta+G', 'Shift+Meta+F', 'Alt+Meta+A',
+      'Alt+Meta+N', 'Alt+Meta+K', 'Shift+Meta+E', 'Alt+Meta+O', 'Alt+Meta+G', 'Shift+Meta+F', 'Alt+Meta+A',
       'Shift+Meta+U',
     ])
     await b.fiber.dispose()
     expect(b.registry.catalog.getSnapshot()).toEqual([])
+  })
+
+  it('requests focus for the session list from its primary+shift+E binding', async () => {
+    const b = await bench('web', 'windows')
+    const consume = vi.fn()
+    expect(b.registry.dispatch(key('KeyE', { meta: false, control: true, shift: true }), context, consume)).toEqual({
+      status: 'handled', commandId: 'session.focusList',
+    })
+    expect(consume).toHaveBeenCalledOnce()
+    expect(b.controls.state.getSnapshot().focusListRequest).toBe(1)
   })
 
   it.each([
