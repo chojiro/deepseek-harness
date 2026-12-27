@@ -6,19 +6,23 @@ import {
   fstatSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readdirSync,
   readFileSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import lefthookPackage from 'lefthook/package.json' with { type: 'json' }
 
 const MINIMUM_GIT = [2, 26, 0]
 const HOOKS_DIRECTORY = 'dsh-hooks'
 const OWNERSHIP_MARKER = '.dsh-lefthook-owned'
+const WINDOWS_LAUNCHER_MARKER = '.dsh-lefthook-launchers.json'
 const OWNERSHIP_MARKER_VERSION = 1
 const OWNERSHIP_MARKER_OWNER = 'deepseek-harness worktree-local lefthook hooks'
 const INSTALL_LOCK = 'dsh-lefthook-install.lock'
@@ -574,6 +578,80 @@ function runLefthook(root, lefthook) {
   if (result.status !== 0) throw commandFailure(lefthook, args, result)
 }
 
+/**
+ * Compile a native Windows hook launcher. Git runs `.exe` hooks without Git for Windows' MSYS shell; its
+ * translation of the environment makes lefthook's own sh job shells fail with a named-object access error.
+ */
+const WINDOWS_HOOK_LAUNCHER = String.raw`using System;
+using System.Diagnostics;
+using System.Text;
+
+class Program {
+  static string Quote(string value) {
+    return "\"" + value.Replace("\"", "\\\"") + "\"";
+  }
+
+  static int Main(string[] args) {
+    var lefthook = Encoding.UTF8.GetString(Convert.FromBase64String("__LEFTHOOK__"));
+    var hook = Encoding.UTF8.GetString(Convert.FromBase64String("__HOOK__"));
+    var command = "\"" + lefthook + "\" run " + hook;
+    foreach (var arg in args) command += " " + Quote(arg);
+    var start = new ProcessStartInfo("cmd.exe", "/d /s /c \"" + command + "\"") { UseShellExecute = false };
+    using (var process = Process.Start(start)) {
+      process.WaitForExit();
+      return process.ExitCode;
+    }
+  }
+}`
+
+function findCsc() {
+  const windows = process.env.WINDIR ?? process.env.SystemRoot ?? 'C:\\Windows'
+  for (const framework of ['Framework64', 'Framework']) {
+    const candidate = join(windows, 'Microsoft.NET', framework, 'v4.0.30319', 'csc.exe')
+    if (existsSync(candidate)) return candidate
+  }
+  throw new Error('Windows hook launcher needs the .NET Framework C# compiler')
+}
+
+/**
+ * Replace Git's sh hook files with native launchers after Lefthook installs them on Windows.
+ * Git prefers an extensionless hook over a sibling `.exe`, so the sh file is removed only after its
+ * launcher exists. The native launcher must be the first process with a Windows-style environment.
+ */
+function installWindowsHookLaunchers(hooksPath, lefthook, root) {
+  const hookNames = readdirSync(hooksPath)
+    .filter(name => name !== OWNERSHIP_MARKER && !name.includes('.'))
+  const markerPath = join(hooksPath, WINDOWS_LAUNCHER_MARKER)
+  let launcherPath
+  try {
+    launcherPath = JSON.parse(readFileSync(markerPath, 'utf8')).lefthook
+  } catch (error) {
+    if (errorCode(error) !== 'ENOENT' && !(error instanceof SyntaxError)) throw error
+  }
+  const pending = hookNames.filter(name => launcherPath !== lefthook || !existsSync(join(hooksPath, `${name}.exe`)))
+  if (pending.length === 0) {
+    for (const name of hookNames) unlinkSync(join(hooksPath, name))
+    return
+  }
+  const csc = findCsc()
+  const scratch = mkdtempSync(join(tmpdir(), 'dsh-lefthook-launcher-'))
+  try {
+    for (const name of pending) {
+      const source = join(scratch, `${name}.cs`)
+      writeFileSync(source, WINDOWS_HOOK_LAUNCHER
+        .replace('__LEFTHOOK__', Buffer.from(lefthook, 'utf8').toString('base64'))
+        .replace('__HOOK__', Buffer.from(name, 'utf8').toString('base64')))
+      capture(csc, [
+        '/nologo', '/target:exe', `/out:${join(hooksPath, `${name}.exe`)}`, '/r:System.dll', source,
+      ], { cwd: root })
+    }
+    for (const name of hookNames) unlinkSync(join(hooksPath, name))
+    writeFileSync(markerPath, `${JSON.stringify({ version: 1, lefthook })}\n`, { mode: 0o600 })
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
 function configSource(entry) {
   return `${entry.origin}: ${JSON.stringify(entry.value)}`
 }
@@ -720,6 +798,7 @@ async function main() {
         throw new Error('new worktree-local core.hooksPath did not become the effective direct worktree value')
       }
       runLefthook(root, lefthook)
+      if (isWindows) installWindowsHookLaunchers(hooksPath, lefthook, root)
       updateOwnershipMarker(ownedHooksDirectory.markerPath, hooksPath)
     } catch (error) {
       const rollbackErrors = []

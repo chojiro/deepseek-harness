@@ -35,6 +35,13 @@ interface CommandResult {
   stdout: string
 }
 
+interface InstalledHookRun {
+  hook: string
+  args: string[]
+  root: string
+  config: string
+}
+
 afterEach(() => {
   for (const fixture of fixtures.splice(0)) removeFixtureSafely(fixture)
 })
@@ -67,7 +74,9 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from '
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 
-if (process.argv.slice(2).join(' ') !== 'install --force') process.exit(64)
+const args = process.argv.slice(2)
+const run = args[0] === 'run'
+if (!run && args.join(' ') !== 'install --force') process.exit(64)
 const rootOutput = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' })
 const root = rootOutput.endsWith('\\n') ? rootOutput.slice(0, -1) : rootOutput
 const forbiddenConfigKey = process.env.DSH_TEST_FORBIDDEN_GIT_CONFIG_KEY
@@ -80,6 +89,13 @@ if (forbiddenConfigKey !== undefined) {
   }
 }
 const hooksPath = execFileSync('git', ['config', '--get', 'core.hooksPath'], { encoding: 'utf8' }).trim()
+if (run) {
+  writeFileSync(join(hooksPath, 'last-run.json'), JSON.stringify({
+    hook: args[1], args: args.slice(2), root,
+    config: readFileSync(join(root, 'lefthook.yml'), 'utf8').trim(),
+  }) + '\\n')
+  process.exit(0)
+}
 mkdirSync(hooksPath, { recursive: true })
 const running = join(hooksPath, '.fake-lefthook-running')
 try {
@@ -174,6 +190,22 @@ function hooksPath(fixture: Fixture, root: string): string {
   return join(gitDirectory(fixture, root), 'dsh-hooks')
 }
 
+function installedHookPath(fixture: Fixture, root: string, name: string): string {
+  return join(hooksPath(fixture, root), process.platform === 'win32' ? `${name}.exe` : name)
+}
+
+function installedHookSnapshot(fixture: Fixture, root: string, name: string): string {
+  return readFileSync(installedHookPath(fixture, root, name)).toString('base64')
+}
+
+function installedHookRun(
+  fixture: Fixture, root: string, name: string,
+): InstalledHookRun {
+  const result = gitResult(fixture, root, ['hook', 'run', name])
+  expect(result.status, result.stderr).toBe(0)
+  return JSON.parse(readFileSync(join(hooksPath(fixture, root), 'last-run.json'), 'utf8')) as InstalledHookRun
+}
+
 function installLockPath(fixture: Fixture): string {
   return join(commonDirectory(fixture), 'dsh-lefthook-install.lock')
 }
@@ -258,18 +290,27 @@ describe('worktree-local Lefthook installer', { timeout: 90_000 }, () => {
     expect(git(fixture, fixture.main, ['config', '--worktree', '--get', 'core.hooksPath'])).toBe(mainHooks)
     expect(git(fixture, fixture.linked, ['config', '--worktree', '--get', 'core.hooksPath'])).toBe(linkedHooks)
 
-    const mainHook = readFileSync(join(mainHooks, 'pre-commit'), 'utf8')
-    const linkedHook = readFileSync(join(linkedHooks, 'pre-commit'), 'utf8')
     const canonicalMain = git(fixture, fixture.main, ['rev-parse', '--show-toplevel'])
     const canonicalLinked = git(fixture, fixture.linked, ['rev-parse', '--show-toplevel'])
-    expect(mainHook).toContain(`# root=${canonicalMain}`)
-    expect(mainHook).toContain('# config=main-worktree-config')
-    expect(mainHook).not.toContain(canonicalLinked)
-    expect(linkedHook).toContain(`# root=${canonicalLinked}`)
-    expect(linkedHook).toContain('# config=linked-worktree-config')
-    expect(linkedHook).not.toContain(canonicalMain)
-    expect(existsSync(join(mainHooks, 'pre-merge-commit'))).toBe(true)
-    expect(existsSync(join(linkedHooks, 'pre-merge-commit'))).toBe(true)
+    if (process.platform === 'win32') {
+      const mainRun = installedHookRun(fixture, fixture.main, 'pre-commit')
+      const linkedRun = installedHookRun(fixture, fixture.linked, 'pre-commit')
+      expect(mainRun).toMatchObject({ root: canonicalMain, config: 'main-worktree-config', hook: 'pre-commit' })
+      expect(mainRun.root).not.toBe(canonicalLinked)
+      expect(linkedRun).toMatchObject({ root: canonicalLinked, config: 'linked-worktree-config', hook: 'pre-commit' })
+      expect(linkedRun.root).not.toBe(canonicalMain)
+    } else {
+      const mainHook = readFileSync(join(mainHooks, 'pre-commit'), 'utf8')
+      const linkedHook = readFileSync(join(linkedHooks, 'pre-commit'), 'utf8')
+      expect(mainHook).toContain(`# root=${canonicalMain}`)
+      expect(mainHook).toContain('# config=main-worktree-config')
+      expect(mainHook).not.toContain(canonicalLinked)
+      expect(linkedHook).toContain(`# root=${canonicalLinked}`)
+      expect(linkedHook).toContain('# config=linked-worktree-config')
+      expect(linkedHook).not.toContain(canonicalMain)
+    }
+    expect(existsSync(installedHookPath(fixture, fixture.main, 'pre-merge-commit'))).toBe(true)
+    expect(existsSync(installedHookPath(fixture, fixture.linked, 'pre-merge-commit'))).toBe(true)
     expect(readFileSync(legacyHook, 'utf8')).toBe('#!/bin/sh\n# legacy hook\n')
 
     const commonConfig = join(common, 'config')
@@ -277,9 +318,9 @@ describe('worktree-local Lefthook installer', { timeout: 90_000 }, () => {
     expect(git(fixture, fixture.main, ['config', '--file', commonConfig, '--get', 'extensions.worktreeConfig'])).toBe('true')
     expect(gitResult(fixture, fixture.main, ['config', '--file', commonConfig, '--get', 'core.bare']).status).toBe(1)
 
-    const mainHookBeforeRemoval = readFileSync(join(mainHooks, 'pre-commit'), 'utf8')
+    const mainHookBeforeRemoval = installedHookSnapshot(fixture, fixture.main, 'pre-commit')
     git(fixture, fixture.main, ['worktree', 'remove', '--force', fixture.linked])
-    expect(readFileSync(join(mainHooks, 'pre-commit'), 'utf8')).toBe(mainHookBeforeRemoval)
+    expect(installedHookSnapshot(fixture, fixture.main, 'pre-commit')).toBe(mainHookBeforeRemoval)
     expect(readFileSync(legacyHook, 'utf8')).toBe('#!/bin/sh\n# legacy hook\n')
   })
 
@@ -288,7 +329,7 @@ describe('worktree-local Lefthook installer', { timeout: 90_000 }, () => {
     const mainInstall = await runInstaller(fixture, fixture.main)
     expect(mainInstall.status, mainInstall.stderr).toBe(0)
     const mainHooks = hooksPath(fixture, fixture.main)
-    const mainHookBefore = readFileSync(join(mainHooks, 'pre-commit'), 'utf8')
+    const mainHookBefore = installedHookSnapshot(fixture, fixture.main, 'pre-commit')
     const lateLinked = join(fixture.container, 'late-linked')
     git(fixture, fixture.main, ['worktree', 'add', '-b', 'late-linked', lateLinked])
     write(join(lateLinked, 'lefthook.yml'), 'late-linked-worktree-config\n')
@@ -301,10 +342,14 @@ describe('worktree-local Lefthook installer', { timeout: 90_000 }, () => {
     const linkedHooks = hooksPath(fixture, lateLinked)
     expect(linkedHooks).not.toBe(mainHooks)
     expect(git(fixture, lateLinked, ['config', '--worktree', '--get', 'core.hooksPath'])).toBe(linkedHooks)
-    expect(readFileSync(join(linkedHooks, 'pre-commit'), 'utf8')).toContain(
-      '# config=late-linked-worktree-config',
-    )
-    expect(readFileSync(join(mainHooks, 'pre-commit'), 'utf8')).toBe(mainHookBefore)
+    if (process.platform === 'win32') {
+      expect(installedHookRun(fixture, lateLinked, 'pre-commit').config).toBe('late-linked-worktree-config')
+    } else {
+      expect(readFileSync(join(linkedHooks, 'pre-commit'), 'utf8')).toContain(
+        '# config=late-linked-worktree-config',
+      )
+    }
+    expect(installedHookSnapshot(fixture, fixture.main, 'pre-commit')).toBe(mainHookBefore)
   })
 
   it('serializes concurrent installs and keeps repeated output stable', async () => {
@@ -316,7 +361,7 @@ describe('worktree-local Lefthook installer', { timeout: 90_000 }, () => {
     ])
     for (const result of first) expect(result.status, result.stderr).toBe(0)
 
-    const mainHookPath = join(hooksPath(fixture, fixture.main), 'pre-push')
+    const mainHookPath = installedHookPath(fixture, fixture.main, 'pre-push')
     const initialHook = readFileSync(mainHookPath, 'utf8')
     const repeated = await Promise.all([
       runInstaller(fixture, fixture.main, delayed),
@@ -368,7 +413,7 @@ syncBuiltinESMExports()
     const recovers = process.platform === 'win32' && code === 'EPERM' && !expires
     expect(result.status, result.stderr).toBe(recovers ? 0 : 1)
     if (recovers) {
-      expect(existsSync(join(hooksPath(fixture, fixture.main), 'pre-push'))).toBe(true)
+      expect(existsSync(installedHookPath(fixture, fixture.main, 'pre-push'))).toBe(true)
       expect(existsSync(lockPath)).toBe(false)
     } else {
       expect(result.stderr).toContain('injected lock access failure')
@@ -445,7 +490,11 @@ syncBuiltinESMExports()
     expect(movedHooks).not.toBe(oldHooks)
     expect(git(fixture, movedRoot, ['config', '--worktree', '--get', 'core.hooksPath'])).toBe(movedHooks)
     const canonicalMoved = git(fixture, movedRoot, ['rev-parse', '--show-toplevel'])
-    expect(readFileSync(join(movedHooks, 'pre-commit'), 'utf8')).toContain(`# root=${canonicalMoved}`)
+    if (process.platform === 'win32') {
+      expect(installedHookRun(fixture, movedRoot, 'pre-commit').root).toBe(canonicalMoved)
+    } else {
+      expect(readFileSync(join(movedHooks, 'pre-commit'), 'utf8')).toContain(`# root=${canonicalMoved}`)
+    }
     expect(readFileSync(join(movedHooks, '.dsh-lefthook-owned'), 'utf8')).toContain(
       JSON.stringify(movedHooks),
     )
@@ -735,7 +784,7 @@ syncBuiltinESMExports()
         expect(git(fixture, fixture.linked, ['config', '--worktree', '--get', 'core.hooksPath'])).toBe(
           hooksPath(fixture, fixture.linked),
         )
-        expect(existsSync(join(hooksPath(fixture, fixture.linked), 'pre-commit'))).toBe(true)
+        expect(existsSync(installedHookPath(fixture, fixture.linked, 'pre-commit'))).toBe(true)
       })
     }
   }
@@ -792,7 +841,7 @@ syncBuiltinESMExports()
     })
 
     expect(result.status, result.stderr).toBe(0)
-    expect(existsSync(join(hooksPath(fixture, fixture.main), 'pre-commit'))).toBe(true)
+    expect(existsSync(installedHookPath(fixture, fixture.main, 'pre-commit'))).toBe(true)
   })
 
   it('never overrides a hook path included by worktree config', async () => {

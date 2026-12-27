@@ -10,6 +10,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -259,6 +260,33 @@ describe('runtime resolution', { concurrent: false }, () => {
     file(join(f.profile.dir, 'package.json'), '{')
     await expect(resolutionOf(f)).rejects.toThrow(SyntaxError)
     expect(existsSync(join(f.root, 'profiles', 'node_modules'))).toBe(false)
+  })
+
+  it('keeps module identity when the Windows installation anchor uses an 8.3 short name', async (context) => {
+    if (process.platform !== 'win32') context.skip()
+    const f = fixture()
+    const shortRoot = execFileSync('powershell.exe', ['-NoProfile', '-Command',
+      `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${f.root.replaceAll("'", "''")}').ShortPath`,
+    ], { encoding: 'utf8' }).trim()
+    if (shortRoot === f.root) context.skip()
+    file(join(f.installed, 'index.js'), 'export const marker = 1\nexport const identity = {}\n')
+    const installAnchor = join(shortRoot, 'global', 'node_modules', '@deepseek-ai', 'dsh', 'package.json')
+    const profileDir = join(shortRoot, 'profiles', 'web')
+    const pluginDir = join(profileDir, 'node_modules', 'identity-probe')
+    pkg(pluginDir, 'identity-probe', 2)
+    file(join(pluginDir, 'index.js'),
+      "import { identity } from '@deepseek-ai/dsh-core'\nexport const pluginIdentity = identity\n")
+    const resolution = await createRuntimeResolution({
+      installAnchor,
+      profile: { ...f.profile, dir: profileDir, patchPath: join(profileDir, 'cordis.patch.yml') },
+      home: shortRoot,
+    })
+    const registration = installRuntimeInterception(resolution)
+    registrations.push(registration)
+    const host = await import(pathToFileURL(join(shortRoot, 'global', 'node_modules', '@deepseek-ai', 'dsh',
+      'node_modules', '@deepseek-ai', 'dsh-core', 'index.js')).href)
+    const plugin = await import(pathToFileURL(join(pluginDir, 'index.js')).href)
+    expect(plugin.pluginIdentity).toBe(host.identity)
   })
 
   it.each([

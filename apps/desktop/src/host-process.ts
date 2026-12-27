@@ -436,7 +436,8 @@ export class DesktopHostProcess {
   }
 
   /**
-   * Return a bounded tail of Host stderr for isolated build-time diagnostics.
+   * Return a bounded tail of Host stderr for isolated build-time diagnostics. This is raw stderr:
+   * do not surface it in UI or logs without narrowing and redacting it for that use.
    * @returns The latest captured stderr, or an empty string.
    */
   diagnosticStderr(): string {

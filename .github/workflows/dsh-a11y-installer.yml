@@ -22,7 +22,11 @@ jobs:
       DSH_DESKTOP_APP_ID: io.github.chojiro.dsha11y
       DSH_DESKTOP_UNSIGNED: '1'
       DSH_CLIENT_TITLE: DSH A11y
-      # VS 2026 on windows-latest treats the experimental coroutine header's deprecation as an error.
+      # VS 2026's MSVC STL makes <experimental/coroutine> an error. The app-cast Windows helper
+      # compiles C++17 against the Windows SDK's C++/WinRT headers (native/windows/Graphics.h),
+      # which still include that deprecated header. C++/WinRT merged its removal in
+      # microsoft/cppwinrt#1521, but the runner's Windows SDK does not yet carry that change.
+      # Keep this CI-only opt-out until those headers use <coroutine> or the helper moves to C++20.
       CL: '/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'
     steps:
       - uses: actions/checkout@v7.0.1

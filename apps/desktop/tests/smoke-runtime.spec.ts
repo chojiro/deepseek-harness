@@ -9,7 +9,12 @@ import WebServer from '@deepseek-ai/dsh-host-webserver'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { assertOfficeSkillsLoadable, smokeDesktopRuntime } from '../scripts/smoke-runtime.ts'
+import {
+  assertOfficeSkillsLoadable,
+  pluginActivationDiagnostic,
+  redactDiagnosticText,
+  smokeDesktopRuntime,
+} from '../scripts/smoke-runtime.ts'
 import { runtimeFixture } from './runtime-fixture.ts'
 
 const boundary = vi.hoisted(() => ({
@@ -137,5 +142,37 @@ describe('assertOfficeSkillsLoadable', () => {
 
   it('ignores empty results for skills other than office', () => {
     expect(() => { assertOfficeSkillsLoadable([...loadedSkills, { name: 'other', bytes: 0 }]) }).not.toThrow()
+  })
+})
+
+describe('runtime smoke diagnostics', () => {
+  it('keeps only bounded smoke-plugin activation lines and redacts credentials', () => {
+    const stderr = [
+      'another plugin: token=must-not-appear',
+      'dsh: warning: 1 entry did not activate',
+      'desktop-runtime-smoke-plugin (desktop-runtime-smoke-plugin): Error: failed at https://example.test/?token=top-secret Bearer abc.def',
+      '    at new apply (C:\\private\\index.js:6:40)',
+    ].join('\n')
+    const diagnostic = pluginActivationDiagnostic(stderr)
+    expect(diagnostic).toBe([
+      'dsh: warning: 1 entry did not activate',
+      'desktop-runtime-smoke-plugin (desktop-runtime-smoke-plugin): Error: failed at https://example.test/?token=[redacted] Bearer [redacted]',
+    ].join('\n'))
+    expect(diagnostic).not.toContain('must-not-appear')
+    expect(diagnostic).not.toContain('top-secret')
+    expect(diagnostic).not.toContain('abc.def')
+    expect(diagnostic).not.toContain('at new apply')
+  })
+
+  it('bounds smoke-plugin diagnostic lines', () => {
+    const diagnostic = pluginActivationDiagnostic(Array.from({ length: 20 }, () => 'desktop-runtime-smoke-plugin').join('\n'))
+    expect(diagnostic.split('\n')).toHaveLength(8)
+    expect(diagnostic.length).toBeLessThanOrEqual(8 * 400)
+  })
+
+  it('redacts credential-shaped response text', () => {
+    expect(redactDiagnosticText('key=value&token=secret Bearer token-value')).toBe(
+      'key=[redacted]&token=[redacted] Bearer [redacted]',
+    )
   })
 })

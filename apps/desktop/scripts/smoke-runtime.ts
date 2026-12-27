@@ -26,6 +26,31 @@ export function assertOfficeSkillsLoadable(results: ReadonlyArray<{ readonly nam
 }
 
 /**
+ * Redact common credential-bearing URL queries and Bearer values from diagnostic text.
+ * @param text - Diagnostic text to redact.
+ * @returns Text with common credential values replaced by `[redacted]`.
+ */
+export function redactDiagnosticText(text: string): string {
+  return text
+    .replace(/((?:token|key|secret|password)=)[^\s&]+/giu, '$1[redacted]')
+    .replace(/\bBearer\s+\S+/giu, 'Bearer [redacted]')
+}
+
+/**
+ * Keep bounded, redacted lines about the smoke plugin's activation failure from Host stderr.
+ * Arbitrary Host stderr is not surfaced: it can contain unrelated plugin output or credentials.
+ * @param stderr - Host stderr captured by the runtime smoke.
+ * @returns Redacted activation lines, or an empty string when none are present.
+ */
+export function pluginActivationDiagnostic(stderr: string): string {
+  return stderr.split(/\r?\n/u)
+    .filter(line => line.includes('desktop-runtime-smoke-plugin') || line.includes('did not activate'))
+    .slice(0, 8)
+    .map(line => redactDiagnosticText(line).slice(0, 400))
+    .join('\n')
+}
+
+/**
  * Check CLI package operations, Host startup, its frontend, external plugins, packaged Office skill loading,
  * and real Office rendering, conversion, and recalculation.
  * @param root - Materialized dsh resources.
@@ -194,7 +219,8 @@ export function apply(ctx) {
     const pluginResponse = await fetch(new URL('/desktop-smoke', ready.url), { headers: { cookie } })
     const pluginBody = await pluginResponse.text()
     if (pluginResponse.status !== 200 || pluginBody !== 'plugin route ready') {
-      throw new Error(`desktop runtime: plugin HTTP route failed: ${pluginResponse.status} ${pluginBody.slice(0, 500)}\n${host.diagnosticStderr()}`)
+      const activation = pluginActivationDiagnostic(host.diagnosticStderr())
+      throw new Error(`desktop runtime: plugin HTTP route failed: ${pluginResponse.status} ${redactDiagnosticText(pluginBody.slice(0, 500))}${activation === '' ? '' : `\n${activation}`}`)
     }
     const installation = await fetch(new URL('/desktop-smoke-install', ready.url), {
       headers: { cookie }, signal: AbortSignal.timeout(120_000),

@@ -339,7 +339,7 @@ function collectInstallationScopePackages(
   versions: ReadonlyMap<string, string | undefined>
 } {
   // Real declaring paths keep workspace symlinks under node_modules from disabling tsx path mappings.
-  const canonicalAnchor = join(realModuleDirectory(dirname(installAnchor)), basename(installAnchor))
+  const canonicalAnchor = join(realpathSync(dirname(installAnchor)), basename(installAnchor))
   const appManifest = readPackageManifest(canonicalAnchor)
   const links = new Map<string, string>()
   const declarers = new Map<string, string>()
@@ -366,7 +366,7 @@ function collectInstallationScopePackages(
       // A declared-but-uninstalled dependency cannot be a loader-visible
       // plugin; skip it rather than fail the whole boot.
       if (dir === undefined) continue
-      const manifestPath = join(realModuleDirectory(dir), 'package.json')
+      const manifestPath = join(realpathSync(dir), 'package.json')
       let manifest: ProfileManifest
       try {
         manifest = skippedBundles.has(dep) ? readProfileManifest('dsh', dir) : readPackageManifest(manifestPath)
@@ -581,7 +581,7 @@ function dependencyClosure(
   const links = new Map<string, string>()
   const visited = new Set(reserved)
   for (const anchor of anchors) {
-    const canonicalAnchor = join(realModuleDirectory(dirname(anchor)), basename(anchor))
+    const canonicalAnchor = join(realpathSync(dirname(anchor)), basename(anchor))
     const manifest = readPackageManifest(canonicalAnchor)
     /* v8 ignore next -- an installable package manifest always declares its name */
     if (manifest.name === undefined) continue
@@ -603,7 +603,7 @@ function dependencyClosure(
         visited.add(dep)
         links.set(dep, dir)
         declarers?.set(dep, next.anchor)
-        const manifestPath = join(realModuleDirectory(dir), 'package.json')
+        const manifestPath = join(realpathSync(dir), 'package.json')
         const dependencyManifest = readPackageManifest(manifestPath)
         versions?.set(dep, dependencyManifest.version)
         queue.push({ anchor: manifestPath, manifest: dependencyManifest })
