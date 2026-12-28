@@ -36,6 +36,7 @@ import { fetchA11yReleaseNotesHtml, releaseNotesFragment } from './a11y-release-
 
 const releaseRoot = `${DSH_A11Y_UPDATE_ORIGIN}${DSH_A11Y_UPDATE_PATH}`
 const remoteRoot = '/var/www/nicolingus.dk/dsh-a11y'
+const remotePublishLock = '/home/chojiro/dsh-a11y-publish.lock'
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 
 function fail(message: string): never {
@@ -150,6 +151,9 @@ try {
     run('ssh', ['pi', `mkdir -m 700 -p ${remoteStage}`])
     run('scp', ['-r', `${staging}/.`, `pi:${remoteStage}/`])
     const expected = prior === undefined ? 'absent' : createHash('sha256').update(prior.raw).digest('hex')
+    // The initial feed read only chooses a candidate sequence. This exclusive server-side lock
+    // covers the authoritative previous-feed hash check and the final stable.json replacement.
+    // A competing publisher fails that compare instead of publishing a conflicting sequence.
     const script = `set -eu
 root='${remoteRoot}'
 stage='${remoteStage}'
@@ -204,7 +208,7 @@ sudo install -o www-data -g www-data -m 0644 "$stage/stable.json" "$root/.stable
 sudo mv "$root/.stable.json.new" "$root/stable.json"
 rm -rf "$stage"
 `
-    run('ssh', ['pi', 'bash', '-s'], script)
+    run('ssh', ['pi', `flock -w 300 -x ${remotePublishLock} bash -s`], script)
     const published = run('curl', ['-fsSL', `${releaseRoot}stable.json`])
     verifyA11yUpdateFeed(Buffer.from(String(published.stdout), 'utf8'), DSH_A11Y_UPDATE_PUBLIC_KEY, releaseRoot)
     console.log(`Published ${releaseRoot} version=${version} sequence=${sequence} sha256=${installerHash}`)
