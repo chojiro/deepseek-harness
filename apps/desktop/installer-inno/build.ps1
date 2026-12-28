@@ -12,9 +12,8 @@ if (-not (Test-Path -LiteralPath $Iscc)) { throw "Inno Setup compiler not found:
 if (-not (Test-Path -LiteralPath (Join-Path $payload 'DSH A11y.exe'))) { throw "Build the Desktop payload first: $payload" }
 
 # Inno Setup 6.7 cannot read some deep runtime paths under the normal checkout.
-# Compile from a short temporary root, then remove it after the installer is written.
-$staging = Join-Path ([IO.Path]::GetPathRoot($desktop)) 'dsha11y-inno-stage'
-if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+# Compile from a unique short temporary root, then remove it after the installer is written.
+$staging = Join-Path ([IO.Path]::GetPathRoot($desktop)) ('dsha11y-inno-' + [guid]::NewGuid().ToString('N'))
 try {
   New-Item -ItemType Directory -Path $staging | Out-Null
   & robocopy $payload $staging /E /NFL /NDL /NJH /NJS /NP /R:2 /W:1 | Out-Null

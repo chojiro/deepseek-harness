@@ -32,7 +32,7 @@ For HTTP or HTTPS indexes, the parser resolves relative `icon` references agains
 
 Within plugin metadata, `null` means unavailable: the metadata object and its fields normalize like absent input, and null sort values are omitted. Numeric zero is retained. Generators omit unavailable metadata and values. Unknown object fields are ignored, while declared map entries, known fields, and source discriminators remain validated.
 
-Install one version with `marketInstallTarget(name, version)`: it returns the exact pnpm spec, `name@version` for npm, a commit-pinned `git+https` URL with an optional `path:` parameter for Git, or the exact HTTPS archive URL for an archive source, and the registry to ask first when the version names one. Archive sources also declare `sizeBytes` and a lowercase `sha256`; the install target returns that URL and verification metadata. Archive URLs must end in `.tgz` or `.tar.gz`, use HTTPS without credentials, query, or fragment, and must not use `latest`; declared archives are limited to `MAX_ARCHIVE_BYTES`.
+Install one version with `marketInstallTarget(name, version)`: it returns the exact pnpm spec, `name@version` for npm, a commit-pinned `git+https` URL with an optional `path:` parameter for Git, or the exact HTTPS archive URL for an archive source, and the registry to ask first when the version names one. Archive sources also declare `sizeBytes` and a lowercase `sha256`; the install target returns that URL and verification metadata. Archive URLs must end in `.tgz` or `.tar.gz`, use HTTPS without credentials, query, or fragment, and must not use `latest`; declared archives are limited to `MAX_ARCHIVE_BYTES`. `archivePinProblem(pin)` applies the same rules to an archive received at another trust boundary.
 
 -----
 
@@ -40,7 +40,7 @@ Install one version with `marketInstallTarget(name, version)`: it returns the ex
 ## API
 
 ```ts
-import { MarketIndexError, marketInstallTarget, parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
+import { archivePinProblem, MarketIndexError, marketInstallTarget, parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
 import { gitMarketIndexSource, isGitMarketIndexSourceAddress, parseGitMarketIndexSource } from '@deepseek-ai/dsh-plugin-market-index/source'
 ```
 
@@ -48,13 +48,14 @@ import { gitMarketIndexSource, isGitMarketIndexSourceAddress, parseGitMarketInde
 |---|---|
 | `parseMarketIndex(value, indexUrl)` | Validated `MarketIndex`; throws `MarketIndexError` for the first violated rule. |
 | `marketInstallTarget(name, version)` | `{ spec, registry?, archive? }` that installs that exact version; `archive` carries the URL, byte length, and SHA-256 for an archive source. |
+| `archivePinProblem(pin)` | The first rejected archive-pin rule, or `undefined` for an immutable HTTPS archive pin. |
 | `MarketIndexError` | Validation failure carrying `path` and `reason`. |
 | `MAX_INLINE_ICON_BYTES` | Largest decoded payload of an inline `data:` icon, 32 KiB. |
 | `MAX_ARCHIVE_BYTES` | Largest declared archive byte length, 256 MiB. |
 | `parseGitMarketIndexSource(input)` | Canonical Git index address, Git remote, and file location. |
 | `gitMarketIndexSource(input, path?, ref?)` | Canonical Git index address from a pasted repository link and optional file location. |
 | `isGitMarketIndexSourceAddress(input)` | Whether an address identifies a Git repository. |
-| `MarketIndex`, `MarketPlugin`, `MarketVersion`, `MarketEngines`, `MarketSource`, `MarketArchiveSource`, `MarketRepository`, `MarketIndexMetadata`, `MarketPluginMetadata`, `MarketDeclaration`, `MarketSortKeyDeclaration`, `MarketInstallTarget` | Validated record types. |
+| `MarketIndex`, `MarketPlugin`, `MarketVersion`, `MarketEngines`, `MarketSource`, `ArchivePin`, `MarketArchiveSource`, `MarketRepository`, `MarketIndexMetadata`, `MarketPluginMetadata`, `MarketDeclaration`, `MarketSortKeyDeclaration`, `MarketInstallTarget` | Validated record types. |
 
 <a id="model-experience"></a>
 ## Model Experience

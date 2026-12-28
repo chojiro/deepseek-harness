@@ -6,6 +6,7 @@ export type { PluginEntryId } from '@deepseek-ai/dsh-host-plugin-inventory/types
 import type { PluginEntryId } from '@deepseek-ai/dsh-host-plugin-inventory/types'
 import type {} from '@deepseek-ai/dsh-typert-protocol'
 import type { DetailFailureReason } from '@deepseek-ai/dsh-plugin-detail/types'
+import type { ArchivePin } from '@deepseek-ai/dsh-plugin-market-index'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
@@ -207,14 +208,7 @@ export interface ChangeResult {
 export type PluginInstallRequestId = Branded<'PluginInstallRequestId'>
 
 /** Exact HTTPS plugin archive a catalog version pins for verification before installation. */
-export interface InstallBundleArchive {
-  /** Canonical HTTPS `.tgz` or `.tar.gz` URL. */
-  readonly url: string
-  /** Exact archive byte length. */
-  readonly sizeBytes: number
-  /** Lowercase 64-hex-digit SHA-256 of the archive bytes. */
-  readonly sha256: string
-}
+export type InstallBundleArchive = ArchivePin
 
 /** Bundle installation defaults to activation; callers that offer cancellation supply their request id. */
 export interface InstallBundleOptions {
@@ -227,8 +221,8 @@ export interface InstallBundleOptions {
   /** The registry asked first; absent, the configured one. The configured fallbacks follow while a registry is unreachable or stale. */
   registry?: Registry
   /**
-   * Archive downloaded and verified before pnpm sees it. The spec must equal `url`; pnpm installs the verified local
-   * file, and the saved dependency and lockfile retain this URL with the verified bytes' integrity.
+   * Archive downloaded and verified before pnpm sees it. The spec must equal `url`; pnpm installs and records a
+   * retained local file, which remains available for reinstalling while the profile dependency names it.
    */
   archive?: InstallBundleArchive
   /**

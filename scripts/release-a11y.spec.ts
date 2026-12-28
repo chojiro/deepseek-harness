@@ -1,4 +1,4 @@
-/** The local DSH A11y release orchestrator recovers a cache from trusted GitHub metadata. */
+/** The local DSH A11y release orchestrator derives its state from GitHub and the signed feed. */
 
 import { spawn } from 'node:child_process'
 import { spawnSync } from 'node:child_process'
@@ -36,7 +36,7 @@ interface Fixture {
   artifactHash: string
   artifactSize: number
   installerName: string
-  stateDir: string
+  tempDir: string
   localAppData: string
   scenarioPath: string
   notesPath: string
@@ -163,13 +163,13 @@ fs.appendFileSync(scenarioPath + '.calls.jsonl', JSON.stringify({ kind: 'node', 
 const read = () => JSON.parse(fs.readFileSync(scenarioPath, 'utf8'))
 const save = value => fs.writeFileSync(scenarioPath, JSON.stringify(value, null, 2))
 const fail = message => { console.error(message); process.exit(1) }
-const index = args.findIndex(value => value.endsWith('verify-public.mts') || value.endsWith('a11y-feed.ts'))
+const index = args.findIndex(value => value.endsWith('a11y-release-verify.ts') || value.endsWith('a11y-feed.ts'))
 if (index < 0) fail('unexpected fake node call: ' + JSON.stringify(args))
 const script = args[index]
-if (script.endsWith('verify-public.mts')) {
+if (script.endsWith('a11y-release-verify.ts')) {
   const mode = args[index + 1]
-  const version = args[index + 4]
-  const hash = args[index + 5]
+  const version = args[index + 2]
+  const hash = args[index + 3]
   const feed = read().feed
   if (mode === 'status') {
     if (feed.version !== version) {
@@ -275,6 +275,8 @@ function createFixture(): Fixture {
 
   const localAppData = join(root, 'local-app-data')
   mkdirSync(localAppData)
+  const tempDir = join(root, 'temp')
+  mkdirSync(tempDir)
   const notesPath = join(root, 'release-notes.md')
   writeFileSync(notesPath, `# DSH A11y ${VERSION}\n\nTest release notes.\n`)
   const privateKey = join(root, 'signing', 'update-ed25519.pem')
@@ -286,11 +288,13 @@ function createFixture(): Fixture {
 
   const fixture: Fixture = {
     root, repo, head, artifactDir, artifactHash, artifactSize: bytes.length, installerName,
-    stateDir: join(root, 'state'), localAppData, scenarioPath, notesPath, privateKey,
+    tempDir, localAppData, scenarioPath, notesPath, privateKey,
     env: {
       ...process.env,
       PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
       LOCALAPPDATA: localAppData,
+      TEMP: tempDir,
+      TMP: tempDir,
       DSH_A11Y_TEST_SCENARIO: scenarioPath,
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_CONFIG_GLOBAL: join(root, 'empty.gitconfig'),
@@ -306,22 +310,12 @@ function createFixture(): Fixture {
   return fixture
 }
 
-function runOrchestrator(fixture: Fixture, options: { stateDirectory?: string | null; flags?: string[] } = {}) {
-  const stateDirectory = options.stateDirectory === undefined ? fixture.stateDir : options.stateDirectory
+function runOrchestrator(fixture: Fixture, flags: string[] = []) {
   return runProcess('pwsh', [
     '-NoProfile', '-File', join(fixture.repo, 'scripts', 'release-a11y.ps1'),
     '-Version', VERSION, '-NotesFile', fixture.notesPath, '-PrivateKey', fixture.privateKey,
-    ...(stateDirectory === null ? [] : ['-StateDirectory', stateDirectory]),
-    ...(options.flags ?? []),
+    ...flags,
   ], { cwd: fixture.repo, env: fixture.env })
-}
-
-function stateFile(fixture: Fixture, stateDirectory = fixture.stateDir): string {
-  return join(stateDirectory, 'state.json')
-}
-
-function readState(fixture: Fixture, stateDirectory = fixture.stateDir): Record<string, unknown> {
-  return JSON.parse(readFileSync(stateFile(fixture, stateDirectory), 'utf8')) as Record<string, unknown>
 }
 
 function hasGhCall(calls: readonly Call[], prefix: readonly string[]): boolean {
@@ -333,138 +327,108 @@ function hasNodeScript(calls: readonly Call[], suffix: string): boolean {
 }
 
 describe.skipIf(process.platform !== 'win32')('DSH A11y release orchestrator', () => {
-  it('uses the new default state directory, completes, and reruns without rebuilding or republishing', () => {
+  it('completes from GitHub and reruns without rebuilding or republishing', () => {
     const fixture = createFixture()
-    const first = runOrchestrator(fixture, { stateDirectory: null })
+    const first = runOrchestrator(fixture)
     expect(first.status, first.stderr).toBe(0)
-    const defaultState = join(fixture.localAppData, 'DSH-A11y-release', 'state', `v${VERSION}`)
-    expect(readState(fixture, defaultState)).toMatchObject({
-      status: 'complete', version: VERSION, commit: fixture.head, feedSequence: 5, installerRetained: true,
-    })
-    expect(existsSync(join(defaultState, fixture.installerName))).toBe(true)
     expect(readScenario(fixture).release?.assets[0]?.digest).toBe(`sha256:${fixture.artifactHash}`)
     const firstCalls = readCalls(fixture)
     expect(hasGhCall(firstCalls, ['release', 'create'])).toBe(true)
     expect(hasNodeScript(firstCalls, 'a11y-feed.ts')).toBe(true)
+    expect(readdirSync(fixture.tempDir)).toEqual([])
 
     const mark = firstCalls.length
-    const second = runOrchestrator(fixture, { stateDirectory: null })
+    const second = runOrchestrator(fixture)
     expect(second.status, second.stderr).toBe(0)
     const rerunCalls = readCalls(fixture).slice(mark)
     expect(hasGhCall(rerunCalls, ['workflow', 'run'])).toBe(false)
     expect(hasGhCall(rerunCalls, ['release', 'create'])).toBe(false)
-    expect(hasNodeScript(rerunCalls, 'a11y-feed.ts')).toBe(false)
     expect(hasGhCall(rerunCalls, ['run', 'download'])).toBe(false)
+    expect(hasGhCall(rerunCalls, ['release', 'download'])).toBe(false)
+    expect(hasNodeScript(rerunCalls, 'a11y-feed.ts')).toBe(false)
     expect(readScenario(fixture).feed.sequence).toBe(5)
+    expect(readdirSync(fixture.tempDir)).toEqual([])
   })
 
-  it('lets dry run check preconditions without creating state or publishing', () => {
+  it('lets dry run check preconditions without creating temporary work or publishing', () => {
     const fixture = createFixture()
-    const result = runOrchestrator(fixture, { flags: ['-DryRun'] })
+    const result = runOrchestrator(fixture, ['-DryRun'])
     expect(result.status, result.stderr).toBe(0)
-    expect(existsSync(stateFile(fixture))).toBe(false)
     expect(readScenario(fixture)).toMatchObject({ release: null, feed: { version: OLD_VERSION, sequence: 4 } })
     const calls = readCalls(fixture)
     expect(hasGhCall(calls, ['workflow', 'run'])).toBe(false)
     expect(hasGhCall(calls, ['release', 'create'])).toBe(false)
     expect(hasNodeScript(calls, 'a11y-feed.ts')).toBe(false)
+    expect(readdirSync(fixture.tempDir)).toEqual([])
   })
 
-  it('re-downloads from the workflow when release creation failed and repairs a tampered cache', () => {
+  it('reconstructs a failed Release creation from the successful workflow run', () => {
     const fixture = createFixture()
     const scenario = readScenario(fixture)
     scenario.releaseCreateFailuresRemaining = 1
     writeScenario(fixture, scenario)
     const first = runOrchestrator(fixture)
     expect(first.status).not.toBe(0)
-    expect(readState(fixture).status).toBe('artifact-verified')
-    expect(existsSync(join(fixture.stateDir, fixture.installerName))).toBe(true)
+    expect(readScenario(fixture).release).toBeNull()
+    expect(readdirSync(fixture.tempDir)).toEqual([])
 
-    writeFileSync(join(fixture.stateDir, fixture.installerName), 'tampered cache')
     const mark = readCalls(fixture).length
     const second = runOrchestrator(fixture)
     expect(second.status, second.stderr).toBe(0)
-    expect(createHash('sha256').update(readFileSync(join(fixture.stateDir, fixture.installerName))).digest('hex'))
-      .toBe(fixture.artifactHash)
     const calls = readCalls(fixture).slice(mark)
     expect(hasGhCall(calls, ['run', 'download'])).toBe(true)
     expect(hasGhCall(calls, ['workflow', 'run'])).toBe(false)
-    expect(readState(fixture).status).toBe('complete')
-  })
-
-  it('reconstructs missing state from the GitHub Release without rebuilding or recreating it', () => {
-    const fixture = createFixture()
-    expect(runOrchestrator(fixture).status).toBe(0)
-    rmSync(fixture.stateDir, { recursive: true, force: true })
-    const scenario = readScenario(fixture)
-    scenario.feed = { version: OLD_VERSION, sequence: 4, sha256: 'a'.repeat(64) }
-    writeScenario(fixture, scenario)
-    const mark = readCalls(fixture).length
-    const recovered = runOrchestrator(fixture)
-    expect(recovered.status, recovered.stderr).toBe(0)
-    const calls = readCalls(fixture).slice(mark)
-    expect(hasGhCall(calls, ['release', 'download'])).toBe(true)
-    expect(hasGhCall(calls, ['run', 'download'])).toBe(false)
-    expect(hasGhCall(calls, ['release', 'create'])).toBe(false)
-    expect(hasNodeScript(calls, 'a11y-feed.ts')).toBe(true)
-    expect(readState(fixture)).toMatchObject({ status: 'complete', installerRetained: true, feedSequence: 5 })
-  })
-
-  it('quarantines corrupt state and ignores a leftover interrupted state temporary', () => {
-    const fixture = createFixture()
-    expect(runOrchestrator(fixture).status).toBe(0)
-    writeFileSync(stateFile(fixture), '{"broken":')
-    const temporary = join(fixture.stateDir, '.state-interrupted.tmp')
-    writeFileSync(temporary, '{"partial":')
-    const mark = readCalls(fixture).length
-    const recovered = runOrchestrator(fixture)
-    expect(recovered.status, recovered.stderr).toBe(0)
-    expect(readState(fixture).status).toBe('complete')
-    expect(readdirSync(fixture.stateDir).some(name => name.startsWith('state.json.corrupt-'))).toBe(true)
-    expect(readdirSync(fixture.stateDir).includes('.state-interrupted.tmp')).toBe(true)
-    const calls = readCalls(fixture).slice(mark)
-    expect(hasGhCall(calls, ['workflow', 'run'])).toBe(false)
-    expect(hasGhCall(calls, ['release', 'create'])).toBe(false)
-    expect(hasNodeScript(calls, 'a11y-feed.ts')).toBe(false)
-  })
-
-  it('prunes only a verified complete installer and keeps the metadata sufficient for an idempotent rerun', () => {
-    const fixture = createFixture()
-    expect(runOrchestrator(fixture).status).toBe(0)
-    const pruned = runOrchestrator(fixture, { flags: ['-PruneCompletedInstaller'] })
-    expect(pruned.status, pruned.stderr).toBe(0)
-    expect(existsSync(join(fixture.stateDir, fixture.installerName))).toBe(false)
-    expect(readState(fixture)).toMatchObject({ status: 'complete', installerRetained: false, feedSequence: 5 })
-    expect(existsSync(join(fixture.stateDir, 'dsh-a11y-artifact.json'))).toBe(true)
-    expect(existsSync(join(fixture.stateDir, 'SHA256SUMS.txt'))).toBe(true)
-
-    const mark = readCalls(fixture).length
-    const rerun = runOrchestrator(fixture)
-    expect(rerun.status, rerun.stderr).toBe(0)
-    expect(readCalls(fixture).slice(mark).some(call => call.kind === 'gh' && call.args[0] === 'release' && call.args[1] === 'download'))
-      .toBe(false)
+    expect(hasGhCall(calls, ['release', 'create'])).toBe(true)
     expect(readScenario(fixture).feed.sequence).toBe(5)
+    expect(readdirSync(fixture.tempDir)).toEqual([])
   })
 
-  it('keeps the installer when a feed publish fails, even when pruning was requested', () => {
+  it('continues a failed feed publication from the GitHub Release without rebuilding', () => {
     const fixture = createFixture()
     const scenario = readScenario(fixture)
     scenario.feedFailuresRemaining = 1
     writeScenario(fixture, scenario)
-    const result = runOrchestrator(fixture, { flags: ['-PruneCompletedInstaller'] })
-    expect(result.status).not.toBe(0)
-    expect(existsSync(join(fixture.stateDir, fixture.installerName))).toBe(true)
-    expect(readState(fixture).status).toBe('artifact-verified')
+    const first = runOrchestrator(fixture)
+    expect(first.status).not.toBe(0)
+    expect(readScenario(fixture).release).not.toBeNull()
+    expect(readScenario(fixture).feed).toMatchObject({ version: OLD_VERSION, sequence: 4 })
+    expect(readdirSync(fixture.tempDir)).toEqual([])
 
     const mark = readCalls(fixture).length
     const retry = runOrchestrator(fixture)
     expect(retry.status, retry.stderr).toBe(0)
     const calls = readCalls(fixture).slice(mark)
+    expect(hasGhCall(calls, ['release', 'download'])).toBe(true)
     expect(hasGhCall(calls, ['workflow', 'run'])).toBe(false)
     expect(hasGhCall(calls, ['release', 'create'])).toBe(false)
     expect(hasGhCall(calls, ['run', 'download'])).toBe(false)
     expect(hasNodeScript(calls, 'a11y-feed.ts')).toBe(true)
-    expect(readState(fixture)).toMatchObject({ status: 'complete', feedSequence: 5 })
+    expect(readScenario(fixture).feed.sequence).toBe(5)
+  })
+
+  it('ignores and preserves a legacy per-version state directory', () => {
+    const fixture = createFixture()
+    const legacy = join(fixture.localAppData, 'DSH-A11y-release', 'state', `v${VERSION}`)
+    mkdirSync(legacy, { recursive: true })
+    writeFileSync(join(legacy, 'state.json'), '{"broken":')
+    const result = runOrchestrator(fixture)
+    expect(result.status, result.stderr).toBe(0)
+    expect(readFileSync(join(legacy, 'state.json'), 'utf8')).toBe('{"broken":')
+    expect(readScenario(fixture).feed.sequence).toBe(5)
+  })
+
+  it('refuses a published feed with this version but different installer bytes', () => {
+    const fixture = createFixture()
+    expect(runOrchestrator(fixture).status).toBe(0)
+    const scenario = readScenario(fixture)
+    scenario.feed = { ...scenario.feed, sha256: 'b'.repeat(64) }
+    writeScenario(fixture, scenario)
+    const callsBefore = readCalls(fixture).length
+    const result = runOrchestrator(fixture)
+    expect(result.status).not.toBe(0)
+    expect(`${result.stdout}\n${result.stderr}`).toContain('Could not verify the current public feed (exit 3)')
+    expect(hasNodeScript(readCalls(fixture).slice(callsBefore), 'a11y-feed.ts')).toBe(false)
+    expect(readScenario(fixture).feed.sequence).toBe(5)
   })
 
   it('refuses a workflow artifact whose provenance names another commit', () => {
@@ -478,6 +442,7 @@ describe.skipIf(process.platform !== 'win32')('DSH A11y release orchestrator', (
     expect(`${result.stdout}\n${result.stderr}`).toContain('Artifact provenance does not match')
     expect(readScenario(fixture).release).toBeNull()
     expect(hasNodeScript(readCalls(fixture), 'a11y-feed.ts')).toBe(false)
+    expect(readdirSync(fixture.tempDir)).toEqual([])
   })
 
   it('refuses to start while another local release invocation holds the release-wide mutex', async () => {
@@ -504,7 +469,7 @@ describe.skipIf(process.platform !== 'win32')('DSH A11y release orchestrator', (
       expect(readCalls(fixture)).toEqual([])
     } finally {
       writeFileSync(stop, 'stop')
-      await new Promise<void>(resolve => holder.once('exit', () => resolve()))
+      await new Promise<void>(resolve => holder.once('exit', () => { resolve() }))
     }
   })
 

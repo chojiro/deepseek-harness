@@ -41,15 +41,19 @@ export interface MarketRepository {
   readonly directory?: string
 }
 
-/** One version whose exact archive bytes are pinned by length and SHA-256. */
-export interface MarketArchiveSource {
-  readonly type: 'archive'
+/** Exact archive bytes pinned by URL, length, and SHA-256. */
+export interface ArchivePin {
   /** Canonical HTTPS URL of a version-pinned `.tgz` or `.tar.gz`, without credentials, query, or fragment. */
   readonly url: string
   /** Exact archive byte length the installer must download. */
   readonly sizeBytes: number
   /** Lowercase 64-hex-digit SHA-256 of the archive bytes. */
   readonly sha256: string
+}
+
+/** One version whose exact archive bytes are pinned by length and SHA-256. */
+export interface MarketArchiveSource extends ArchivePin {
+  readonly type: 'archive'
 }
 
 /** Where one exact version is installed from. */

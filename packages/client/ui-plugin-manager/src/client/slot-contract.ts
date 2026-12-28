@@ -8,6 +8,7 @@
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BundleInfo } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
+import type { InstallBundleArchive } from '@deepseek-ai/dsh-plugin-manager'
 
 /** The view the page asks a configuration entry for. */
 export interface PluginConfigViewProps {
@@ -67,11 +68,7 @@ export interface PluginActivationOwnerProps {
 }
 
 /** Exact catalog archive pin the Host verifies before installation. */
-export interface PluginArchivePin {
-  readonly url: string
-  readonly sizeBytes: number
-  readonly sha256: string
-}
+export type PluginArchivePin = InstallBundleArchive
 
 /** An exact version a tab asks the Plugins page to install, with the text the install dialog shows for it. */
 export interface PluginTabInstall {

@@ -1,4 +1,6 @@
 /** Static, accessible pages for the DSH A11y download site and its optional plugins. */
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join, posix } from 'node:path'
 import type { DshA11yUpdatePayload } from '../src/updates/a11y/manifest.ts'
 import { DSH_A11Y_PUBLIC_GITHUB_URL, DSH_A11Y_UPDATE_PATH } from '../src/updates/a11y/config.ts'
 
@@ -502,4 +504,76 @@ export function renderSignetMemory(githubUrl: string | undefined): string {
         <p>The memory service runs while DSH A11y is open and stops when you quit. Saved memories remain on this PC for next time. When DSH A11y recalls a memory for a conversation, the memory text can be sent to the model provider you chose for that conversation. Only save things you are comfortable using that way.</p>
       </section>
       <p class="notice">The automatically managed setup is available on Windows 64-bit. If you already run your own Signet service, the settings page also offers an older option to connect to it.</p>`, githubUrl)
+}
+
+/** One generated file in the DSH A11y site. */
+export interface A11ySiteFile {
+  /** Path relative to the site root. */
+  readonly path: string
+  readonly content: string
+}
+
+/**
+ * Render every static file in the site from one manifest.
+ * @param payload - verified signed update payload that owns the download links.
+ * @param releaseNotesHtml - GitHub-rendered release notes for the signed version.
+ * @param githubUrl - public repository URL, when one is configured.
+ * @returns every generated site file in installation order.
+ */
+export function renderA11ySiteFiles(
+  payload: DshA11yUpdatePayload,
+  releaseNotesHtml: string,
+  githubUrl: string | undefined,
+): A11ySiteFile[] {
+  return [
+    { path: 'index.html', content: renderA11yHome(payload, githubUrl) },
+    { path: 'site.css', content: A11Y_SITE_CSS },
+    { path: 'downloads/index.html', content: renderA11yDownloads(payload, githubUrl) },
+    { path: 'guides/index.html', content: renderA11yGuides(githubUrl) },
+    { path: 'guides/screen-reader-basics/index.html', content: renderScreenReaderGuide(githubUrl) },
+    { path: 'guides/work-details/index.html', content: renderWorkDetailsGuide(githubUrl) },
+    { path: 'guides/replies-after-collapse/index.html', content: renderRepliesAfterCollapseGuide(githubUrl) },
+    { path: 'release-notes/index.html', content: renderA11yReleaseNotes(payload, releaseNotesHtml, githubUrl) },
+    { path: 'plugins/index.html', content: renderA11yPlugins(githubUrl) },
+    { path: 'plugins/workspace-history/index.html', content: renderWorkspaceHistory(githubUrl) },
+    { path: 'plugins/signet-memory/index.html', content: renderSignetMemory(githubUrl) },
+  ]
+}
+
+/**
+ * Write the complete generated site into a staging directory.
+ * @param directory - local staging directory.
+ * @param payload - verified signed update payload.
+ * @param releaseNotesHtml - GitHub-rendered release notes.
+ * @param githubUrl - public repository URL, when one is configured.
+ * @returns the files written, for the same manifest to drive installation.
+ */
+export async function writeA11ySite(
+  directory: string,
+  payload: DshA11yUpdatePayload,
+  releaseNotesHtml: string,
+  githubUrl: string | undefined,
+): Promise<A11ySiteFile[]> {
+  const files = renderA11ySiteFiles(payload, releaseNotesHtml, githubUrl)
+  for (const file of files) {
+    const destination = join(directory, file.path)
+    await mkdir(dirname(destination), { recursive: true })
+    await writeFile(destination, file.content)
+  }
+  return files
+}
+
+/**
+ * Build the shell commands that install the generated site files from `$stage` into `$root`.
+ * @param files - generated files whose paths are fixed by the site manifest.
+ * @returns sudo install commands for every parent directory and file.
+ */
+export function a11ySiteInstallCommands(files: readonly A11ySiteFile[]): string {
+  const directories = [...new Set(files.map(file => posix.dirname(file.path)).filter(directory => directory !== '.'))]
+  return [
+    ...directories.map(directory =>
+      `sudo install -d -o www-data -g www-data -m 0755 "$root/${directory}"`),
+    ...files.map(file =>
+      `sudo install -o www-data -g www-data -m 0644 "$stage/${file.path}" "$root/${file.path}"`),
+  ].join('\n')
 }

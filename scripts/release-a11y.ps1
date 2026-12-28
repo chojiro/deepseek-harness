@@ -4,16 +4,7 @@
 Builds, releases, signs and publishes the current DSH A11y version.
 
 .DESCRIPTION
-Run this from a clean `main` checkout after the version bump has been pushed. The per-version state
-directory is a cache, not an authority: every reuse is checked against the matching GitHub Release
-or a fresh download from the successful workflow run for this exact commit and version. Existing
-Releases and the signed public feed make reruns idempotent without rebuilding.
-
-The state directory defaults to $env:LOCALAPPDATA\DSH-A11y-release\state\v<version>. It keeps the
-verified installer, verified state and a previous state backup while a release is incomplete. A
-verified complete release can be pruned explicitly with -PruneCompletedInstaller, retaining the
-small metadata for idempotent verification. The update-signing key stays in its separate
-%LOCALAPPDATA%\DSH-A11y\signing directory.
+Run this from a clean `main` checkout after the version bump has been pushed. Each run uses a temporary working directory and treats the GitHub Release and signed public feed as the authorities, so an interrupted release can be continued from GitHub without a local cache.
 
 .PARAMETER Version
 The released version. It must match package.json on the pushed main commit.
@@ -24,24 +15,14 @@ The untracked release-notes draft. Defaults to the sibling LOCAL-NOTES draft for
 .PARAMETER PrivateKey
 The local update-signing key. Defaults to the standard per-user DSH-A11y signing location.
 
-.PARAMETER StateDirectory
-The per-version cache and state directory. It must not be shared by two versions.
-
 .PARAMETER DryRun
 Check local and GitHub preconditions, then stop without dispatching or publishing.
-
-.PARAMETER PruneCompletedInstaller
-After this run has verified the release and public feed as complete, delete the cached installer
-binary while keeping the state that lets the same command verify idempotently on a later run.
 
 .EXAMPLE
 .\scripts\release-a11y.ps1 -Version 1.0.4
 
 .EXAMPLE
 .\scripts\release-a11y.ps1 -Version 1.0.4 -DryRun
-
-.EXAMPLE
-.\scripts\release-a11y.ps1 -Version 1.0.4 -PruneCompletedInstaller
 #>
 [CmdletBinding()]
 param(
@@ -53,11 +34,7 @@ param(
 
     [string]$PrivateKey,
 
-    [string]$StateDirectory,
-
     [switch]$DryRun,
-
-    [switch]$PruneCompletedInstaller,
 
     [ValidateRange(1, 180)]
     [int]$WaitMinutes = 180,
@@ -90,15 +67,8 @@ if (-not $PrivateKey) {
     if (-not $env:LOCALAPPDATA) { throw 'LOCALAPPDATA is unavailable; pass -PrivateKey explicitly.' }
     $PrivateKey = Join-Path $env:LOCALAPPDATA 'DSH-A11y\signing\update-ed25519.pem'
 }
-if (-not $StateDirectory) {
-    if (-not $env:LOCALAPPDATA) { throw 'LOCALAPPDATA is unavailable; pass -StateDirectory explicitly.' }
-    $StateDirectory = Join-Path $env:LOCALAPPDATA "DSH-A11y-release\state\v$Version"
-}
 $NotesFile = [IO.Path]::GetFullPath($NotesFile)
 $PrivateKey = [IO.Path]::GetFullPath($PrivateKey)
-$StateDirectory = [IO.Path]::GetFullPath($StateDirectory)
-$StateFile = Join-Path $StateDirectory 'state.json'
-$VerifiedInstaller = Join-Path $StateDirectory $InstallerName
 
 function Write-Step([string]$Message) {
     Write-Host "==> $Message" -ForegroundColor Cyan
@@ -147,72 +117,15 @@ function Get-ReleaseAsset($Release, [string]$Head) {
     return $asset[0]
 }
 
-function Rename-CorruptState([string]$Path) {
-    $quarantine = "$Path.corrupt-$(Get-Date -Format 'yyyyMMddHHmmssfff')-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-    Move-Item -LiteralPath $Path -Destination $quarantine -Force
-    Write-Warning "Ignored unreadable release state: moved $Path to $quarantine."
-}
-
-function Test-ReleaseStateShape($State) {
-    try {
-        if ($null -eq $State -or $State.schemaVersion -ne 2) { return $false }
-        if ($State.status -notin @('artifact-verified', 'complete')) { return $false }
-        if ($State.version -isnot [string] -or $State.commit -isnot [string]) { return $false }
-        if ($State.installerName -ne $InstallerName) { return $false }
-        if ([string]$State.installerSha256 -notmatch '^[0-9a-f]{64}$') { return $false }
-        if ([long]$State.installerSize -le 0) { return $false }
-        if ($State.installerRetained -isnot [bool]) { return $false }
-        if ($State.releaseUrl -isnot [string] -or $State.completedAt -isnot [string]) { return $false }
-        if ($State.runId -isnot [string] -or $State.runUrl -isnot [string]) { return $false }
-        return $true
+function Assert-Installer([string]$Path, [string]$Hash, [long]$Size) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "Installer not found: $Path"
     }
-    catch {
-        return $false
+    $actualHash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    $actualSize = (Get-Item -LiteralPath $Path).Length
+    if ($actualHash -ne $Hash -or $actualSize -ne $Size) {
+        throw "Installer does not match the verified Release bytes: $Path"
     }
-}
-
-function Read-ReleaseState([switch]$InspectOnly) {
-    if (-not (Test-Path -LiteralPath $StateFile -PathType Leaf)) { return $null }
-    $parsed = $null
-    try {
-        $parsed = Get-Content -LiteralPath $StateFile -Raw | ConvertFrom-Json
-    }
-    catch {
-        if ($InspectOnly) { Write-Warning "Ignoring unreadable release state during dry run: $StateFile" }
-        else { Rename-CorruptState $StateFile }
-        return $null
-    }
-    if (-not (Test-ReleaseStateShape $parsed)) {
-        if ($InspectOnly) { Write-Warning "Ignoring malformed release state during dry run: $StateFile" }
-        else { Rename-CorruptState $StateFile }
-        return $null
-    }
-    if ($parsed.version -ne $Version -or $parsed.commit -ne $head) {
-        throw "Saved release state at $StateFile does not match $Version at ${head}. Refusing to reuse it."
-    }
-    return $parsed
-}
-
-function Write-State($State) {
-    New-Item -ItemType Directory -Force -Path $StateDirectory | Out-Null
-    $temporary = Join-Path $StateDirectory (".state-{0}.tmp" -f [guid]::NewGuid().ToString('N'))
-    $json = ($State | ConvertTo-Json -Depth 5) + [Environment]::NewLine
-    [IO.File]::WriteAllText($temporary, $json, [Text.UTF8Encoding]::new($false))
-    try {
-        [IO.File]::Move($temporary, $StateFile, $true)
-    }
-    finally {
-        if (Test-Path -LiteralPath $temporary) {
-            Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
-        }
-    }
-}
-
-function Test-CachedInstaller([string]$Hash, [long]$Size) {
-    if (-not (Test-Path -LiteralPath $VerifiedInstaller -PathType Leaf)) { return $false }
-    $actualHash = (Get-FileHash -LiteralPath $VerifiedInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
-    $actualSize = (Get-Item -LiteralPath $VerifiedInstaller).Length
-    return $actualHash -eq $Hash -and $actualSize -eq $Size
 }
 
 function Assert-Command([string]$Name) {
@@ -239,6 +152,7 @@ if (-not (Test-Path -LiteralPath $PrivateKey -PathType Leaf)) {
 
 $releaseMutex = [System.Threading.Mutex]::new($false, $ReleaseMutexName)
 $releaseLockHeld = $false
+$workDirectory = $null
 Push-Location -LiteralPath $RepoRoot
 try {
     try {
@@ -275,21 +189,22 @@ try {
     & gh auth status --hostname github.com *> $null
     if ($LASTEXITCODE -ne 0) { throw 'GitHub CLI is not authenticated. Run gh auth login first.' }
 
-    $state = Read-ReleaseState -InspectOnly:$DryRun
     $existingRelease = Get-ExistingRelease
 
     Write-Host "DSH A11y $Version at $head"
     Write-Host "  Release notes: $NotesFile"
     Write-Host "  Signing key:   $PrivateKey"
-    Write-Host "  State:         $StateDirectory"
     Write-Host "  GitHub Release: $(if ($null -ne $existingRelease) { 'exists' } else { 'absent' })"
-    Write-Host "  Cached state:   $(if ($null -ne $state) { $state.status } else { 'absent' })"
     if ($DryRun) {
         Write-Host 'Dry run: preflight passed. No workflow was dispatched and nothing was published.'
         return
     }
 
+    $workDirectory = Join-Path ([IO.Path]::GetTempPath()) ('dsh-a11y-release-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $workDirectory | Out-Null
+
     $release = $existingRelease
+    $installerPath = $null
     $expectedHash = $null
     $installerSize = [long]0
 
@@ -305,11 +220,7 @@ try {
             $_.headSha -eq $head -and ($_.status -ne 'completed' -or $_.conclusion -eq 'success')
         })
         $run = $null
-        if ($null -ne $state -and -not [string]::IsNullOrWhiteSpace([string]$state.runId)) {
-            $run = @($eligible | Where-Object { [string]$_.databaseId -eq [string]$state.runId } | Select-Object -First 1)
-            if ($run.Count -eq 0) { $run = $null } else { $run = $run[0] }
-        }
-        if ($null -eq $run -and $eligible.Count -gt 0) { $run = $eligible[0] }
+        if ($eligible.Count -gt 0) { $run = $eligible[0] }
         if ($null -eq $run) {
             $knownRuns = @{}
             foreach ($existing in $runs) { $knownRuns[[string]$existing.databaseId] = $true }
@@ -356,67 +267,40 @@ try {
         }
 
         Write-Step "Download a fresh artifact for workflow run $($run.databaseId)"
-        New-Item -ItemType Directory -Force -Path $StateDirectory | Out-Null
-        $incoming = Join-Path $StateDirectory (".incoming-{0}" -f [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path $incoming | Out-Null
-        try {
-            & gh run download ([string]$run.databaseId) --repo $Repository --name $ArtifactName --dir $incoming
-            if ($LASTEXITCODE -ne 0) { throw 'Could not download the installer artifact.' }
-            $incomingInstaller = Join-Path $incoming $InstallerName
-            if (-not (Test-Path -LiteralPath $incomingInstaller -PathType Leaf)) {
-                throw "Artifact did not contain $InstallerName."
-            }
-            $sumsPath = Join-Path $incoming 'SHA256SUMS.txt'
-            if (-not (Test-Path -LiteralPath $sumsPath -PathType Leaf)) { throw 'Artifact did not contain SHA256SUMS.txt.' }
-            $sumLine = @(Get-Content -LiteralPath $sumsPath | Where-Object {
-                $_ -match "\s$([regex]::Escape($InstallerName))$"
-            }) | Select-Object -First 1
-            if (-not $sumLine) { throw "SHA256SUMS.txt has no entry for $InstallerName." }
-            $actualHash = (Get-FileHash -LiteralPath $incomingInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
-            $sumHash = (($sumLine -split '\s+')[0]).ToLowerInvariant()
-            if ($sumHash -ne $actualHash) { throw "Installer SHA-256 mismatch: $actualHash != $sumHash" }
-            $installerSize = (Get-Item -LiteralPath $incomingInstaller).Length
-            $metadataPath = Join-Path $incoming $ArtifactMetadataName
-            if (-not (Test-Path -LiteralPath $metadataPath -PathType Leaf)) {
-                throw "Artifact did not contain $ArtifactMetadataName; it is not bound to a commit and version."
-            }
-            $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
-            if ($metadata.schemaVersion -ne 1 -or $metadata.version -ne $Version -or $metadata.commit -ne $head -or
-                $metadata.installer -ne $InstallerName -or ([string]$metadata.sha256).ToLowerInvariant() -ne $actualHash) {
-                throw "Artifact provenance does not match requested $Version at ${head}."
-            }
-            foreach ($item in @(Get-ChildItem -LiteralPath $incoming -File)) {
-                Move-Item -LiteralPath $item.FullName -Destination (Join-Path $StateDirectory $item.Name) -Force
-            }
-            $expectedHash = $actualHash
-            $state = [pscustomobject][ordered]@{
-                schemaVersion = 2
-                version = $Version
-                commit = $head
-                runId = [string]$run.databaseId
-                runUrl = [string]$view.url
-                installerName = $InstallerName
-                installerSha256 = $actualHash
-                installerSize = $installerSize
-                releaseUrl = ''
-                feedSequence = 0
-                status = 'artifact-verified'
-                completedAt = ''
-                installerRetained = $true
-            }
-            Write-State $state
-            Write-Host "  Installer SHA-256: $actualHash ($installerSize bytes)"
+        $artifactDirectory = Join-Path $workDirectory 'artifact'
+        New-Item -ItemType Directory -Path $artifactDirectory | Out-Null
+        & gh run download ([string]$run.databaseId) --repo $Repository --name $ArtifactName --dir $artifactDirectory
+        if ($LASTEXITCODE -ne 0) { throw 'Could not download the installer artifact.' }
+        $installerPath = Join-Path $artifactDirectory $InstallerName
+        if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
+            throw "Artifact did not contain $InstallerName."
         }
-        finally {
-            if (Test-Path -LiteralPath $incoming) {
-                Remove-Item -LiteralPath $incoming -Recurse -Force -ErrorAction SilentlyContinue
-            }
+        $sumsPath = Join-Path $artifactDirectory 'SHA256SUMS.txt'
+        if (-not (Test-Path -LiteralPath $sumsPath -PathType Leaf)) { throw 'Artifact did not contain SHA256SUMS.txt.' }
+        $sumLine = @(Get-Content -LiteralPath $sumsPath | Where-Object {
+            $_ -match "\s$([regex]::Escape($InstallerName))$"
+        }) | Select-Object -First 1
+        if (-not $sumLine) { throw "SHA256SUMS.txt has no entry for $InstallerName." }
+        $actualHash = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $sumHash = (($sumLine -split '\s+')[0]).ToLowerInvariant()
+        if ($sumHash -ne $actualHash) { throw "Installer SHA-256 mismatch: $actualHash != $sumHash" }
+        $installerSize = (Get-Item -LiteralPath $installerPath).Length
+        $metadataPath = Join-Path $artifactDirectory $ArtifactMetadataName
+        if (-not (Test-Path -LiteralPath $metadataPath -PathType Leaf)) {
+            throw "Artifact did not contain $ArtifactMetadataName; it is not bound to a commit and version."
         }
+        $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
+        if ($metadata.schemaVersion -ne 1 -or $metadata.version -ne $Version -or $metadata.commit -ne $head -or
+            $metadata.installer -ne $InstallerName -or ([string]$metadata.sha256).ToLowerInvariant() -ne $actualHash) {
+            throw "Artifact provenance does not match requested $Version at ${head}."
+        }
+        $expectedHash = $actualHash
+        Write-Host "  Installer SHA-256: $actualHash ($installerSize bytes)"
 
         $release = Get-ExistingRelease
         if ($null -eq $release) {
             Write-Step "Create GitHub Release $Tag"
-            & gh release create $Tag $VerifiedInstaller --repo $Repository --target $head --title "DSH A11y $Version" `
+            & gh release create $Tag $installerPath --repo $Repository --target $head --title "DSH A11y $Version" `
                 --notes-file $NotesFile --latest
             if ($LASTEXITCODE -ne 0) { throw 'Could not create the GitHub Release.' }
             $release = Get-ExistingRelease
@@ -435,93 +319,12 @@ try {
         $installerSize = [long]$releaseAsset.size
     }
 
-    if ($null -ne $state -and
-        (([string]$state.installerSha256).ToLowerInvariant() -ne $expectedHash -or [long]$state.installerSize -ne $installerSize)) {
-        Write-Warning "Cached installer metadata does not match GitHub Release $Tag; discarding the cached record."
-        $state = $null
-    }
-    if ($null -eq $state) {
-        $state = [pscustomobject][ordered]@{
-            schemaVersion = 2
-            version = $Version
-            commit = $head
-            runId = ''
-            runUrl = ''
-            installerName = $InstallerName
-            installerSha256 = $expectedHash
-            installerSize = $installerSize
-            releaseUrl = [string]$release.url
-            feedSequence = 0
-            status = 'artifact-verified'
-            completedAt = ''
-            installerRetained = $false
-        }
-    }
-    $state.installerSha256 = $expectedHash
-    $state.installerSize = $installerSize
-    $state.releaseUrl = [string]$release.url
-
-    New-Item -ItemType Directory -Force -Path $StateDirectory | Out-Null
-    $verifyScript = Join-Path $StateDirectory 'verify-public.mts'
-    $verifySource = @'
-import { createHash } from 'node:crypto'
-import { pathToFileURL } from 'node:url'
-
-const [mode, manifestPath, configPath, expectedVersion, expectedHash] = process.argv.slice(2)
-const manifest = await import(pathToFileURL(manifestPath).href)
-const config = await import(pathToFileURL(configPath).href)
-const root = `${config.DSH_A11Y_UPDATE_ORIGIN}${config.DSH_A11Y_UPDATE_PATH}`
-const fetchOk = async (url) => {
-  const response = await fetch(url, { cache: 'no-store' })
-  if (!response.ok) throw new Error(`Fetch failed (${response.status}): ${url}`)
-  return response
-}
-const payload = manifest.verifyA11yUpdateFeed(
-  Buffer.from(await (await fetchOk(new URL('stable.json', root))).text(), 'utf8'),
-  config.DSH_A11Y_UPDATE_PUBLIC_KEY, root,
-).payload
-const matching = payload.action === 'update' && payload.version === expectedVersion &&
-  payload.artifacts.some(entry => entry.platform === 'win32' && entry.architecture === 'x64' && entry.sha256 === expectedHash)
-if (mode === 'status') {
-  if (payload.version === expectedVersion) {
-    if (!matching) {
-      console.error(`Published feed is ${expectedVersion} but with a different installer.`)
-      process.exit(3)
-    }
-    console.log(JSON.stringify({ state: 'published', version: payload.version, sequence: payload.sequence }))
-  } else {
-    console.log(JSON.stringify({ state: 'not-published', version: payload.version, sequence: payload.sequence }))
-  }
-  process.exit(0)
-}
-if (mode !== 'verify') throw new Error(`Unknown verification mode: ${mode}`)
-if (!matching) throw new Error(`Published feed does not offer ${expectedVersion} with the verified installer`)
-const homeHtml = await (await fetchOk(root)).text()
-if (!homeHtml.includes(expectedVersion)) throw new Error('The public home page does not name this version')
-await fetchOk(new URL('release-notes/', root))
-await fetchOk(new URL('downloads/', root))
-const artifact = payload.artifacts.find(entry => entry.sha256 === expectedHash)
-const installer = await fetchOk(artifact.url)
-const hash = createHash('sha256')
-let length = 0
-for await (const chunk of installer.body) {
-  hash.update(chunk)
-  length += chunk.length
-}
-const digest = hash.digest('hex')
-if (digest !== expectedHash || length !== artifact.size) {
-  throw new Error(`Public installer mismatch: ${digest} (${length} bytes)`)
-}
-console.log(JSON.stringify({ state: 'verified', version: payload.version, sequence: payload.sequence, sha256: digest, size: length }))
-'@
-    Set-Content -LiteralPath $verifyScript -Value $verifySource -Encoding utf8
     $tsx = Join-Path $RepoRoot 'node_modules\tsx\dist\cli.mjs'
-    $manifest = Join-Path $RepoRoot 'apps\desktop\src\updates\a11y\manifest.ts'
-    $config = Join-Path $RepoRoot 'apps\desktop\src\updates\a11y\config.ts'
+    $verifyScript = Join-Path $RepoRoot 'apps\desktop\scripts\a11y-release-verify.ts'
     $feed = Join-Path $RepoRoot 'apps\desktop\scripts\a11y-feed.ts'
 
     Write-Step 'Check the currently published update feed'
-    $statusText = (& node $tsx $verifyScript 'status' $manifest $config $Version $expectedHash) -join "`n"
+    $statusText = (& node $tsx $verifyScript 'status' $Version $expectedHash) -join "`n"
     $statusExit = $LASTEXITCODE
     if ($statusExit -ne 0) {
         throw "Could not verify the current public feed (exit $statusExit). Refusing to increment the sequence."
@@ -535,73 +338,38 @@ console.log(JSON.stringify({ state: 'verified', version: payload.version, sequen
         if ($publishedVersion -ge $requestedVersion) {
             throw "Published feed is $($feedStatus.version), not older than requested $Version. Refusing to publish."
         }
-        if (-not (Test-CachedInstaller $expectedHash $installerSize)) {
-            if (Test-Path -LiteralPath $VerifiedInstaller) {
-                Write-Warning "Cached installer does not match GitHub Release $Tag; replacing it from the Release."
-                Remove-Item -LiteralPath $VerifiedInstaller -Force
-            }
+        if ($null -eq $installerPath -or -not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
             Write-Step "Download verified installer from GitHub Release $Tag"
-            $incoming = Join-Path $StateDirectory (".release-incoming-{0}" -f [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $incoming | Out-Null
-            try {
-                & gh release download $Tag --repo $Repository --pattern $InstallerName --dir $incoming
-                if ($LASTEXITCODE -ne 0) { throw "Could not download $InstallerName from GitHub Release $Tag." }
-                $downloaded = Join-Path $incoming $InstallerName
-                if (-not (Test-Path -LiteralPath $downloaded -PathType Leaf)) {
-                    throw "GitHub Release download did not contain $InstallerName."
-                }
-                $downloadedHash = (Get-FileHash -LiteralPath $downloaded -Algorithm SHA256).Hash.ToLowerInvariant()
-                $downloadedSize = (Get-Item -LiteralPath $downloaded).Length
-                if ($downloadedHash -ne $expectedHash -or $downloadedSize -ne $installerSize) {
-                    throw "GitHub Release installer does not match its asset digest."
-                }
-                foreach ($name in @($ArtifactMetadataName, 'SHA256SUMS.txt')) {
-                    $stale = Join-Path $StateDirectory $name
-                    if (Test-Path -LiteralPath $stale -PathType Leaf) { Remove-Item -LiteralPath $stale -Force }
-                }
-                Move-Item -LiteralPath $downloaded -Destination $VerifiedInstaller -Force
-            }
-            finally {
-                if (Test-Path -LiteralPath $incoming) {
-                    Remove-Item -LiteralPath $incoming -Recurse -Force -ErrorAction SilentlyContinue
-                }
-            }
+            $releaseDirectory = Join-Path $workDirectory 'release'
+            New-Item -ItemType Directory -Path $releaseDirectory | Out-Null
+            & gh release download $Tag --repo $Repository --pattern $InstallerName --dir $releaseDirectory
+            if ($LASTEXITCODE -ne 0) { throw "Could not download $InstallerName from GitHub Release $Tag." }
+            $installerPath = Join-Path $releaseDirectory $InstallerName
         }
+        Assert-Installer $installerPath $expectedHash $installerSize
         Write-Host "  Feed is $($feedStatus.version) at sequence $($feedStatus.sequence)."
         Write-Step 'Sign and publish the update feed and site'
-        & node $tsx $feed --installer $VerifiedInstaller --version $Version --private-key $PrivateKey --deploy
+        & node $tsx $feed --installer $installerPath --version $Version --private-key $PrivateKey --deploy
         if ($LASTEXITCODE -ne 0) { throw 'The signed feed publish failed.' }
     } else {
         throw "Unexpected public feed state: $($feedStatus.state)"
     }
 
     Write-Step 'Verify the public feed, signature, pages, and installer digest'
-    $verifyText = (& node $tsx $verifyScript 'verify' $manifest $config $Version $expectedHash) -join "`n"
+    $verifyText = (& node $tsx $verifyScript 'verify' $Version $expectedHash) -join "`n"
     if ($LASTEXITCODE -ne 0) { throw 'Public feed verification failed.' }
     $verified = $verifyText | ConvertFrom-Json
-
-    $state.status = 'complete'
-    $state.completedAt = [DateTime]::UtcNow.ToString('o')
-    $state.feedSequence = [int]$verified.sequence
-    $state.installerRetained = Test-CachedInstaller $expectedHash $installerSize
-    Write-State $state
-    if ($PruneCompletedInstaller) {
-        if ($state.status -ne 'complete') { throw 'Refusing to prune an incomplete release.' }
-        if (Test-Path -LiteralPath $VerifiedInstaller -PathType Leaf) {
-            Remove-Item -LiteralPath $VerifiedInstaller -Force
-        }
-        $state.installerRetained = $false
-        Write-State $state
-    }
 
     Write-Host ''
     Write-Host "Released DSH A11y $Version." -ForegroundColor Green
     Write-Host "  Release:  $($release.url)"
-    Write-Host "  Workflow: $(if ($state.runUrl) { $state.runUrl } else { 'recovered from GitHub Release' })"
     Write-Host "  Feed sequence: $($verified.sequence)"
     Write-Host '  Verified the signed feed, public downloads, and installer digest.'
 }
 finally {
+    if ($null -ne $workDirectory -and (Test-Path -LiteralPath $workDirectory)) {
+        Remove-Item -LiteralPath $workDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
     if ($releaseLockHeld) { $releaseMutex.ReleaseMutex() }
     $releaseMutex.Dispose()
     Pop-Location

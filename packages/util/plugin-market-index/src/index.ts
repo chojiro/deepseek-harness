@@ -7,6 +7,7 @@
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import semver from 'semver'
 import type {
+  ArchivePin,
   MarketDeclaration, MarketEngines, MarketIndex, MarketIndexMetadata, MarketInstallTarget, MarketPlugin, MarketPluginMetadata,
   MarketRepository, MarketSortKeyDeclaration, MarketSource, MarketVersion,
 } from './types.ts'
@@ -178,27 +179,67 @@ function gitUrl(value: unknown, path: string): string {
   return url.href
 }
 
-function archiveUrl(value: unknown, path: string): string {
-  const text = stringAt(value, path)
-  const url = httpUrl(text, path, ['https:'])
-  if (url.href !== text) fail(path, 'must be a canonical URL')
-  if (!/\.(?:tgz|tar\.gz)$/iu.test(url.pathname)) fail(path, 'must name a .tgz or .tar.gz archive')
+function archiveUrlReason(text: string): string | undefined {
+  let url: URL
+  try {
+    url = httpUrl(text, 'archive', ['https:'])
+  } catch (error) {
+    if (error instanceof MarketIndexError) return error.reason
+    throw error
+  }
+  if (url.href !== text) return 'must be a canonical URL'
+  if (!/\.(?:tgz|tar\.gz)$/iu.test(url.pathname)) return 'must name a .tgz or .tar.gz archive'
   let pathname: string
   try {
     pathname = decodeURIComponent(url.pathname)
   } catch {
     // A malformed percent escape cannot identify a version-pinned archive path.
-    return fail(path, 'must be a valid URL path')
+    return 'must be a valid URL path'
   }
-  if (/(?:^|[\/_.-])latest(?:$|[\/_.-])/iu.test(pathname)) fail(path, 'must name a version-pinned archive, not latest')
-  return url.href
+  return /(?:^|[\/_.-])latest(?:$|[\/_.-])/iu.test(pathname)
+    ? 'must name a version-pinned archive, not latest'
+    : undefined
+}
+
+function archiveUrl(value: unknown, path: string): string {
+  const text = stringAt(value, path)
+  const problem = archiveUrlReason(text)
+  if (problem !== undefined) fail(path, problem)
+  return text
+}
+
+function archiveSizeProblem(value: unknown): string | undefined {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > MAX_ARCHIVE_BYTES) {
+    return `must be an integer number of bytes from 1 to ${String(MAX_ARCHIVE_BYTES)}`
+  }
+  return undefined
 }
 
 function archiveSize(value: unknown, path: string): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > MAX_ARCHIVE_BYTES) {
-    fail(path, `must be an integer number of bytes from 1 to ${String(MAX_ARCHIVE_BYTES)}`)
+  const problem = archiveSizeProblem(value)
+  if (problem !== undefined) fail(path, problem)
+  return value as number
+}
+
+function archiveSha256Problem(value: string): string | undefined {
+  return SHA256.test(value) ? undefined : 'must be a lowercase 64-hex-digit SHA-256 digest'
+}
+
+/**
+ * Check an archive pin without constructing a market-index error.
+ * The market parser and the Host installation boundary share this policy.
+ * @param pin - archive URL, exact byte length, and SHA-256 supplied by the caller.
+ * @returns the rejected rule, or undefined for an immutable HTTPS archive pin.
+ */
+export function archivePinProblem(pin: ArchivePin): string | undefined {
+  const urlProblem = archiveUrlReason(pin.url)
+  if (urlProblem !== undefined) {
+    return `archive URL ${urlProblem === 'must use https:' ? 'must use HTTPS' : urlProblem}`
   }
-  return value
+  const sizeProblem = archiveSizeProblem(pin.sizeBytes)
+  if (sizeProblem !== undefined) return `archive size ${sizeProblem}`
+  const sha256Problem = archiveSha256Problem(pin.sha256)
+  return sha256Problem === undefined ? undefined : `archive SHA-256 ${sha256Problem}`
 }
 
 function packagePath(value: unknown, path: string): string {
@@ -232,7 +273,8 @@ function source(value: unknown, path: string): MarketSource {
     }
     case 'archive': {
       const sha256 = stringAt(object.sha256, `${path}.sha256`)
-      if (!SHA256.test(sha256)) fail(`${path}.sha256`, 'must be a lowercase 64-hex-digit SHA-256 digest')
+      const problem = archiveSha256Problem(sha256)
+      if (problem !== undefined) fail(`${path}.sha256`, problem)
       return {
         type: 'archive',
         url: archiveUrl(object.url, `${path}.url`),

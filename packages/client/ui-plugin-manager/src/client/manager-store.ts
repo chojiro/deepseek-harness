@@ -1382,7 +1382,7 @@ export class PluginManagerController {
     // the run's settlement.
     const result = await this.ctx.remote.pluginManager.installBundle(spec, {
       enabled: subject.selection ?? false, requestId, registry,
-      ...archive === undefined || archive.url !== spec ? {} : { archive },
+      ...archive === undefined ? {} : { archive },
       ...subject.saveExact === undefined ? {} : { saveExact: subject.saveExact },
       ...approvedBuilds === undefined ? {} : { approvedBuilds: [...approvedBuilds] },
     })

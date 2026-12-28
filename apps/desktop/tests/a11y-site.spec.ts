@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import type { DshA11yUpdatePayload } from '../src/updates/a11y/manifest.ts'
 import { releaseNotesFragment } from '../scripts/a11y-release-notes.ts'
 import {
+  a11ySiteInstallCommands,
   renderA11yDownloads,
+  renderA11ySiteFiles,
   renderA11yGuides,
   renderA11yHome,
   renderA11yPlugins,
@@ -32,6 +34,26 @@ const payload: DshA11yUpdatePayload = {
 }
 
 describe('DSH A11y public pages', () => {
+  it('derives every staged and installed page from one manifest', () => {
+    const files = renderA11ySiteFiles(payload, '<p>Release notes.</p>', 'https://github.com/chojiro/deepseek-harness')
+    expect(files.map(file => file.path)).toEqual([
+      'index.html',
+      'site.css',
+      'downloads/index.html',
+      'guides/index.html',
+      'guides/screen-reader-basics/index.html',
+      'guides/work-details/index.html',
+      'guides/replies-after-collapse/index.html',
+      'release-notes/index.html',
+      'plugins/index.html',
+      'plugins/workspace-history/index.html',
+      'plugins/signet-memory/index.html',
+    ])
+    expect(new Set(files.map(file => file.path)).size).toBe(files.length)
+    const commands = a11ySiteInstallCommands(files)
+    for (const file of files) expect(commands).toContain(`$stage/${file.path}" "$root/${file.path}`)
+  })
+
   it('explains the fork and links the latest version without embedding the download', () => {
     const page = renderA11yHome(payload, undefined)
     expect(page).toContain('<h1>DSH A11y</h1>')

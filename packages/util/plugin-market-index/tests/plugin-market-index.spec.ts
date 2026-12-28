@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_ARCHIVE_BYTES, MarketIndexError, marketInstallTarget, parseMarketIndex } from '../src/index.ts'
+import { archivePinProblem, MAX_ARCHIVE_BYTES, MarketIndexError, marketInstallTarget, parseMarketIndex } from '../src/index.ts'
 
 const INDEX_URL = 'https://market.example/dsh/index.json'
 const COMMIT = '3f9c2e1d8a4b6c0e7f1a2b3c4d5e6f708192a3b4'
@@ -34,6 +34,28 @@ function document(overrides: Record<string, unknown> = {}): Record<string, unkno
     ...overrides,
   }
 }
+
+describe('archivePinProblem', () => {
+  it('accepts a canonical HTTPS archive with exact safe metadata', () => {
+    expect(archivePinProblem({ url: ARCHIVE_URL, sizeBytes: 12345, sha256: ARCHIVE_SHA256 })).toBeUndefined()
+  })
+
+  it('refuses mutable, insecure, credential-bearing, and malformed pins', () => {
+    expect(archivePinProblem({ url: 'http://cdn.example/a-1.0.0.tgz', sizeBytes: 12345, sha256: ARCHIVE_SHA256 })).toContain('HTTPS')
+    expect(archivePinProblem({ url: 'https://user:pw@cdn.example/a-1.0.0.tgz', sizeBytes: 12345, sha256: ARCHIVE_SHA256 })).toContain('credentials')
+    expect(archivePinProblem({ url: `${ARCHIVE_URL}?token=x`, sizeBytes: 12345, sha256: ARCHIVE_SHA256 })).toContain('query or fragment')
+    expect(archivePinProblem({ url: `${ARCHIVE_URL}#v1`, sizeBytes: 12345, sha256: ARCHIVE_SHA256 })).toContain('query or fragment')
+    expect(archivePinProblem({ url: 'https://CDN.example/dsh-foo-1.2.3.tgz', sizeBytes: 12345, sha256: ARCHIVE_SHA256 })).toContain('canonical')
+    expect(archivePinProblem({ url: 'https://cdn.example/dsh-foo-1.2.3.zip', sizeBytes: 12345, sha256: ARCHIVE_SHA256 })).toContain('.tgz')
+    for (const url of ['https://cdn.example/latest/dsh-foo.tgz', 'https://cdn.example/dsh-foo-latest.tgz', 'https://cdn.example/dsh-foo-%6catest.tgz']) {
+      expect(archivePinProblem({ url, sizeBytes: 12345, sha256: ARCHIVE_SHA256 })).toContain('version-pinned')
+    }
+    for (const sizeBytes of [0, -1, 1.5, MAX_ARCHIVE_BYTES + 1]) {
+      expect(archivePinProblem({ url: ARCHIVE_URL, sizeBytes, sha256: ARCHIVE_SHA256 })).toContain('archive size')
+    }
+    expect(archivePinProblem({ url: ARCHIVE_URL, sizeBytes: 12345, sha256: ARCHIVE_SHA256.toUpperCase() })).toContain('SHA-256')
+  })
+})
 
 function rejection(value: unknown): MarketIndexError {
   try {

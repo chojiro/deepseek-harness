@@ -30,7 +30,8 @@ import type {} from '@deepseek-ai/dsh-hmr'
 import type { ProfileContext, ProfileManifest, RuntimeResolution } from '@deepseek-ai/dsh-app-boot'
 import type { PluginLocalizedMeta } from '@deepseek-ai/dsh-package-manifest'
 import { bundleManifest, readProfileRegistry, registryArguments, runProfilePnpm, saveManifest, viewProfilePackage } from './operations.ts'
-import { archivePinProblem, downloadVerifiedArchive, persistArchiveSource, type VerifiedArchive } from './archive.ts'
+import { archivePinProblem } from '@deepseek-ai/dsh-plugin-market-index'
+import { cleanupArchives, downloadVerifiedArchive, type VerifiedArchive } from './archive.ts'
 import { classifyInstallFailure } from './install-failure.ts'
 import { officialBundleInstallTarget } from './official-install-target.ts'
 import { dependencySpec, InvalidInstallSpecError, parseInstallSpec, pinnedGitOrigin, type ParsedInstallSpec } from './install-spec.ts'
@@ -1117,7 +1118,7 @@ export class PluginManager extends TypertRemoteService {
       const files = await this.readRestoredFiles()
       let name: string
       let version: string | undefined
-      let archiveDirectory: string | undefined
+      let verifiedArchive: VerifiedArchive | undefined
       try {
         result.registries = []
         const parsed = parsedForRegistry(spec)
@@ -1152,7 +1153,6 @@ export class PluginManager extends TypertRemoteService {
         try { installSpec = await transport }
         finally { this.packageOperations.delete(transport) }
         if (stopped()) throw new InstallCancelledError()
-        let verifiedArchive: VerifiedArchive | undefined
         if (options?.archive !== undefined) {
           try {
             verifiedArchive = await downloadVerifiedArchive(options.archive, this.profile.dir, signal)
@@ -1160,7 +1160,6 @@ export class PluginManager extends TypertRemoteService {
             if (stopped()) throw new InstallCancelledError()
             throw error
           }
-          archiveDirectory = verifiedArchive.directory
           installSpec = verifiedArchive.spec
           if (stopped()) throw new InstallCancelledError()
         }
@@ -1226,9 +1225,6 @@ export class PluginManager extends TypertRemoteService {
         const compatibility = evaluatePluginCompatibility(manifest, readProfileVersionExemptions(this.profile.dir))
         if (compatibility !== undefined && !compatibility.exempted) throw new ManagementFailure('incompatible-version', [incompatiblePlugin(compatibility)])
         for (const file of bundlePatchPaths(dir, manifest.dsh.bundle)) loadOverlayPatches('dsh', file)
-        if (verifiedArchive !== undefined && options?.archive !== undefined) {
-          await persistArchiveSource(this.profile.dir, name, options.archive.url, verifiedArchive.integrity)
-        }
         version = manifest.version
         this.installedFrom.set(name, used)
       } catch (error) {
@@ -1236,9 +1232,9 @@ export class PluginManager extends TypertRemoteService {
         await this.restoreFiles(files)
         throw error
       } finally {
-        if (archiveDirectory !== undefined) {
-          await rm(archiveDirectory, { recursive: true, force: true }).catch((error: unknown) => {
-            this.ownerContext.logger.warn('Could not remove the verified plugin archive download', error)
+        if (verifiedArchive !== undefined) {
+          await cleanupArchives(this.profile.dir).catch((error: unknown) => {
+            this.ownerContext.logger.warn('Could not remove unreferenced plugin archives', error)
           })
         }
       }
@@ -1325,6 +1321,9 @@ export class PluginManager extends TypertRemoteService {
       }
       this.installedFrom.delete(name)
       Object.assign(result, await this.configure(() => this.publishAndReload()))
+      await cleanupArchives(this.profile.dir).catch((error: unknown) => {
+        this.ownerContext.logger.warn('Could not remove unreferenced plugin archives', error)
+      })
     }, { stage: 'remove', target: name }, 'remove')
   }
 

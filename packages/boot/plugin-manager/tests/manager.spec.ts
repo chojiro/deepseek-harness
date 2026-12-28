@@ -2830,7 +2830,7 @@ it('publishes a feature readiness contribution separately from enablement and re
   off()
 })
 
-it('downloads and verifies a catalog archive before handing pnpm a local file, then keeps the HTTPS source', async () => {
+it('downloads and verifies a catalog archive before handing pnpm a retained local file', async () => {
   const { manager, dir, bundle } = await fixture()
   const bytes = Buffer.from('catalog archive fixture')
   const url = 'https://cdn.example/addon-archive-1.0.0.tgz'
@@ -2847,10 +2847,10 @@ it('downloads and verifies a catalog archive before handing pnpm a local file, t
     localPath = spec.slice('file:'.length)
     expect(readFileSync(localPath)).toEqual(bytes)
     bundle('addon-archive', [{ id: 'archive-plugin', name: './plugin.mjs' }])
+    const localVersion = `file:${relative(dir, localPath).replaceAll('\\', '/')}`
     const manifest = readProfileManifest('test', dir)
     manifest.dependencies = { ...manifest.dependencies, 'addon-archive': spec }
     writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
-    const localVersion = `file:${relative(dir, localPath).replaceAll('\\', '/')}`
     writeFileSync(join(dir, 'pnpm-lock.yaml'), [
       "lockfileVersion: '9.0'", 'importers:', '  .:', '    dependencies:', '      addon-archive:',
       `        specifier: ${spec}`, `        version: ${localVersion}`, 'packages:', `  addon-archive@${localVersion}:`,
@@ -2865,14 +2865,16 @@ it('downloads and verifies a catalog archive before handing pnpm a local file, t
     .toMatchObject({ changed: true, application: 'applied', bundle: 'addon-archive' })
   expect(fetch).toHaveBeenCalledWith(new URL(url), expect.objectContaining({ redirect: 'manual' }))
   expect(install).toHaveBeenCalledOnce()
-  expect(readProfileManifest('test', dir).dependencies?.['addon-archive']).toBe(url)
-  expect(existsSync(localPath)).toBe(false)
+  const localSpec = `file:${localPath.replaceAll('\\', '/')}`
+  const localVersion = `file:${relative(dir, localPath).replaceAll('\\', '/')}`
+  expect(readProfileManifest('test', dir).dependencies?.['addon-archive']).toBe(localSpec)
+  expect(existsSync(localPath)).toBe(true)
   const lockfile = parse(readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8')) as {
     importers: Record<string, { dependencies: Record<string, { specifier: string; version: string }> }>
     packages: Record<string, { resolution: { integrity: string; tarball: string } }>
   }
-  expect(lockfile.importers['.']?.dependencies['addon-archive']).toEqual({ specifier: url, version: url })
-  expect(lockfile.packages[`addon-archive@${url}`]?.resolution).toEqual({ integrity, tarball: url })
+  expect(lockfile.importers['.']?.dependencies['addon-archive']).toEqual({ specifier: localSpec, version: localVersion })
+  expect(lockfile.packages[`addon-archive@${localVersion}`]?.resolution).toEqual({ integrity, tarball: localVersion })
 })
 
 it('refuses an archive pin for another spec, and rejects a mismatched download without running pnpm', async () => {
