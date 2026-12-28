@@ -99,11 +99,22 @@ jobs:
           "path=$installer" >> $env:GITHUB_OUTPUT
           "hash=$hash" >> $env:GITHUB_OUTPUT
           "### DSH A11y $version installer`n`nSHA-256: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
+      - name: Write artifact provenance
+        run: |
+          $metadata = [ordered]@{
+            schemaVersion = 1
+            version = '${{ steps.version.outputs.version }}'
+            commit = '${{ github.sha }}'
+            installer = "dsh-a11y-${{ steps.version.outputs.version }}-win-x64-unsigned.exe"
+            sha256 = '${{ steps.installer.outputs.hash }}'
+          }
+          $metadata | ConvertTo-Json | Set-Content -LiteralPath 'apps/desktop/.desktop-build/targets/win-x64/inno-artifacts/dsh-a11y-artifact.json' -Encoding utf8
       - uses: actions/upload-artifact@v7.0.1
         with:
           name: dsh-a11y-${{ steps.version.outputs.version }}-win-x64-unsigned
           path: |
             ${{ steps.installer.outputs.path }}
             apps/desktop/.desktop-build/targets/win-x64/inno-artifacts/SHA256SUMS.txt
+            apps/desktop/.desktop-build/targets/win-x64/inno-artifacts/dsh-a11y-artifact.json
           if-no-files-found: error
           retention-days: 14
